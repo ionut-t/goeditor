@@ -1,4 +1,3 @@
-# Reviewer names a review picks one from at random when neither --as names one 
 preferred_reviewers = [
   "Linus Torvalds",
   "Jesse Pinkman",
@@ -10,4 +9,5 @@ preferred_reviewers = [
   "Yoda",
   "Sun Tzu",
   "Loki",
+  "The Terminator",
 ]

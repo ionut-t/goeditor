@@ -30,10 +30,8 @@ jobs:
       - uses: ionut-t/bark/.github/actions/bark-pr-description@main
         with:
           bark-version: latest
-          provider: ${{ vars.BARK_PROVIDER }}
           api-key: ${{ secrets.BARK_API_KEY }}
           model: ${{ vars.BARK_DESCRIPTION_MODEL || vars.BARK_MODEL }}
-          max-diff-lines: ${{ vars.BARK_MAX_DIFF_LINES }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Remove describe label
@@ -64,16 +62,13 @@ jobs:
       - uses: ionut-t/bark/.github/actions/bark-review@main
         with:
           bark-version: latest
-          provider: ${{ vars.BARK_PROVIDER }}
           api-key: ${{ secrets.BARK_API_KEY }}
           model: ${{ vars.BARK_MODEL }}
-          reviewer: ${{ vars.BARK_REVIEWER }}
-          max-diff-lines: ${{ vars.BARK_MAX_DIFF_LINES }}
-          with-context: ${{ vars.BARK_WITH_CONTEXT }}
-          inline-comments: ${{ vars.BARK_INLINE_COMMENTS }}
+          inline-comments: true
           fail-on: high
           with-description: ${{ needs.pr-description.result == 'success' }}
           approve: true
+          full-review: "${{ github.event.label.name == 'bark: full review' }}"
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Remove review label
