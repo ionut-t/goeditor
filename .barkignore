@@ -1,0 +1,5 @@
+# Paths Bark leaves out of the diffs it sends to a model, on top of its
+# defaults (lock files, checksums, generated protobuf code, minified assets).
+
+.bark/prices.json
+CHANGELOG.md
