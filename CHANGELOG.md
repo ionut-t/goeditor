@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.1](https://github.com/ionut-t/goeditor/compare/v0.26.0...v0.26.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **render:** optimise buffer line retrieval for large files ([#169](https://github.com/ionut-t/goeditor/issues/169)) ([006fe0b](https://github.com/ionut-t/goeditor/commit/006fe0b92d849c8f5a17747cf4d5cb0c424eb7d9))
+
 ## [0.26.0](https://github.com/ionut-t/goeditor/compare/v0.25.0...v0.26.0) (2026-11-27)
 
 
