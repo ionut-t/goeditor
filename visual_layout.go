@@ -485,7 +485,7 @@ func (m *Model) calculateVisualMetrics() {
 	buffer := m.editor.GetBuffer()
 	state := m.editor.GetState()
 	cursor := buffer.GetCursor()
-	allLogicalLines := buffer.GetLines()
+	allLogicalLines := m.bufferLines()
 	totalLogicalLines := len(allLogicalLines)
 
 	// --- Calculate Layout Widths ---
@@ -625,7 +625,7 @@ func (m *Model) calculateVisualMetrics() {
 // renderVisibleSliceDefault renders the calculated slice of the visual layout to the viewport.
 func (m *Model) renderVisibleSliceDefault() {
 	state := m.editor.GetState()
-	allLogicalLines := m.editor.GetBuffer().GetLines()
+	allLogicalLines := m.bufferLines()
 
 	selectionStyle := m.theme.SelectionStyle
 	searchHighlightStyle := m.theme.SearchHighlightStyle
@@ -1118,7 +1118,7 @@ func (m *Model) getCursorStyles() lipgloss.Style {
 // renderVisibleSliceWithSyntax is the modified version of renderVisibleSlice with syntax highlighting support
 func (m *Model) renderVisibleSliceWithSyntax() {
 	state := m.editor.GetState()
-	allLogicalLines := m.editor.GetBuffer().GetLines()
+	allLogicalLines := m.bufferLines()
 
 	selectionStyle := m.theme.SelectionStyle
 	searchHighlightStyle := m.theme.SearchHighlightStyle
@@ -1482,6 +1482,19 @@ func (m *Model) renderSegmentPlain(
 		targetScreenColForCursor, lineNumWidth, selectionStyle, searchHighlightStyle, getBaseStyle)
 }
 
+// bufferLines returns the buffer's lines as strings. GetLines copies every
+// line, and the layout and render need them on each key and each streamed
+// append, so a motion in a large buffer would copy the whole text twice. The
+// copy is kept until the text changes: every change, host edits through
+// GetBuffer included, moves ChangedTick. The slice is shared: don't modify it.
+func (m *Model) bufferLines() []string {
+	if tick := m.editor.ChangedTick(); !m.linesSet || tick != m.linesTick {
+		m.lines = m.editor.GetBuffer().GetLines()
+		m.linesTick, m.linesSet = tick, true
+	}
+	return m.lines
+}
+
 // handleContentChange is called when the content of the editor changes.
 func (m *Model) handleContentChange() {
 	// The highlighter caches tokens by line number, so an edit that shifts
@@ -1615,7 +1628,7 @@ func (m Model) renderWithCompletionMenu(content string) string {
 	}
 
 	// Calculate cursor's screen column (including line numbers)
-	allLogicalLines := m.editor.GetBuffer().GetLines()
+	allLogicalLines := m.bufferLines()
 	lineNumWidth := m.calculateLineNumberWidth(len(allLogicalLines))
 	menuCol := m.cursorScreenCol(lineNumWidth)
 

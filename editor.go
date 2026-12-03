@@ -239,6 +239,9 @@ type Model struct {
 	cacheValidStartRow              int              // Start of cursor range for which cache is valid
 	cacheValidEndRow                int              // End of cursor range for which cache is valid
 	tokensTick                      uint64           // The editor's ChangedTick the highlighter's tokens describe
+	lines                           []string         // The buffer's lines as strings, as of linesTick (see bufferLines)
+	linesTick                       uint64           // The editor's ChangedTick lines describe
+	linesSet                        bool             // Whether lines has been filled since the Model was made
 
 	clampedCursorLogicalCol      int                      // Clamped cursor column
 	highlightedWords             []highlightedWordPattern // Set by SetHighlightedWords
@@ -593,12 +596,33 @@ func (m *Model) FlushAppend() {
 func (m *Model) appendAndRefresh(add func()) {
 	buf := m.editor.GetBuffer()
 	rows, empty := buf.LineCount(), buf.IsEmpty()
+	tick := m.editor.ChangedTick()
 	add()
 	if buf.LineCount() == rows && buf.IsEmpty() == empty {
 		return
 	}
+	if !empty {
+		m.extendLines(tick, rows)
+	}
 	m.handleContentChange()
 	m.renderVisibleSlice()
+}
+
+// extendLines brings bufferLines' copy up to date after an append, which
+// adds lines below the last and changes none of the first rows, by
+// converting only the new lines: a stream would otherwise copy the whole
+// text on each chunk. A copy that wasn't current before the append is left
+// for bufferLines to remake. Not for the append that replaces an empty
+// buffer's line.
+func (m *Model) extendLines(before uint64, rows int) {
+	if !m.linesSet || m.linesTick != before || len(m.lines) != rows {
+		return
+	}
+	buf := m.editor.GetBuffer()
+	for i := rows; i < buf.LineCount(); i++ {
+		m.lines = append(m.lines, string(buf.GetLineRunes(i)))
+	}
+	m.linesTick = m.editor.ChangedTick()
 }
 
 // SetContent sets the content of the editor from a string.
