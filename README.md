@@ -451,6 +451,10 @@ content := ed.GetBuffer().GetCurrentContent()
 
 See [examples/basic](examples/basic/main.go), [examples/completion](examples/completion/main.go) and [examples/layout](examples/layout/main.go), which toggles the status line and command line rows at runtime.
 
+## Contributing
+
+Bug reports and pull requests are welcome, especially from people who use goeditor in their own programs. Open an issue first, and read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. Using AI to write code is fine, as long as you say so.
+
 ## Acknowledgements
 
 - [Bubble Tea](https://github.com/charmbracelet/bubbletea): A powerful TUI framework for Go.
