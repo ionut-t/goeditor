@@ -449,9 +449,45 @@ func TestYankHighlightRange(t *testing.T) {
 
 	t.Run("an empty yank clears it", func(t *testing.T) {
 		e, cb := newTestEditorWithClipboard("abc\ndef")
-		typeKeys(t, e, "yyy0")
+		typeKeys(t, e, "yy")
+		require.Equal(t, SelectionLine, e.GetState().YankHighlight.Type)
+		typeKeys(t, e, "y0")
 		assert.Empty(t, cb.content)
 		assert.Equal(t, Range{}, e.GetState().YankHighlight)
 		assert.Equal(t, SelectionNone, e.GetSelectionStatus(Position{0, 0}))
 	})
 }
+
+// TestEmptyYankWriteErrorClearsHighlight checks that a failed empty yank
+// clears the previous yank's highlight, as any other failed yank does.
+func TestEmptyYankWriteErrorClearsHighlight(t *testing.T) {
+	clip := &toggleClipboard{}
+	e := New(clip)
+	e.SetContent([]byte("abc"))
+	typeKeys(t, e, "yy")
+	require.Equal(t, SelectionLine, e.GetState().YankHighlight.Type)
+
+	clip.fail = true
+	var err *EditorError
+	for _, r := range "y0" {
+		err = e.HandleKey(KeyEvent{Rune: r})
+	}
+	require.NotNil(t, err)
+	assert.Equal(t, ErrFailedToYankId, err.ID())
+	assert.Equal(t, Range{}, e.GetState().YankHighlight)
+}
+
+// toggleClipboard fails its writes while fail is set.
+type toggleClipboard struct {
+	content string
+	fail    bool
+}
+
+func (c *toggleClipboard) Write(s string) error {
+	if c.fail {
+		return errClipboardWrite
+	}
+	c.content = s
+	return nil
+}
+func (c *toggleClipboard) Read() (string, error) { return c.content, nil }

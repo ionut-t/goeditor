@@ -109,10 +109,10 @@ func applyOperatorToEmptyRange(editor Editor, op operator) *EditorError {
 		if !ok {
 			return nil
 		}
+		setYankHighlight(editor, Range{}) // also if the yank fails, as other yanks do
 		if err := o.yankNothing(); err != nil {
 			return &EditorError{id: ErrFailedToYankId, err: err}
 		}
-		setYankHighlight(editor, Range{})
 	}
 
 	return nil
