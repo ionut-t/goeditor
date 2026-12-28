@@ -434,3 +434,24 @@ func TestYankClipboardWriteError(t *testing.T) {
 		assert.ErrorIs(t, err, errClipboardWrite)
 	})
 }
+
+// TestYankHighlightRange checks that State.YankHighlight holds the text the
+// yank took, while whole characters are drawn highlighted.
+func TestYankHighlightRange(t *testing.T) {
+	t.Run("starting on a composing character", func(t *testing.T) {
+		e, cb := newTestEditorWithClipboard("a\u0301bc")
+		typeKeys(t, e, "$yTa")
+		assert.Equal(t, "\u0301b", cb.content)
+		assert.Equal(t, Range{Start: Position{0, 1}, End: Position{0, 2}, Type: SelectionCharacter}, e.GetState().YankHighlight)
+		assert.Equal(t, SelectionCharacter, e.GetSelectionStatus(Position{0, 0}), "the base is drawn with its mark")
+		assert.Equal(t, Position{0, 0}, cursorPos(e))
+	})
+
+	t.Run("an empty yank clears it", func(t *testing.T) {
+		e, cb := newTestEditorWithClipboard("abc\ndef")
+		typeKeys(t, e, "yyy0")
+		assert.Empty(t, cb.content)
+		assert.Equal(t, Range{}, e.GetState().YankHighlight)
+		assert.Equal(t, SelectionNone, e.GetSelectionStatus(Position{0, 0}))
+	})
+}

@@ -112,7 +112,9 @@ func applyOperatorToEmptyRange(editor Editor, op operator) *EditorError {
 		if err := o.yankNothing(); err != nil {
 			return &EditorError{id: ErrFailedToYankId, err: err}
 		}
+		setYankHighlight(editor, Range{})
 	}
+
 	return nil
 }
 
@@ -254,14 +256,21 @@ func charsRightEnd(buffer Buffer, start Position, count int, wrap bool) Position
 // rune.
 func yankRange(editor Editor, buffer Buffer, start, last Position) *EditorError {
 	// T can start the range on a composing character ($yT on a target with
-	// composing characters); the yank takes it, but the cursor and the
-	// highlight start at its character.
-	first := Position{Row: start.Row, Col: charStart(buffer.GetLineRunes(start.Row), start.Col)}
+	// composing characters); the yank takes it, but the cursor goes to the
+	// start of its character.
 	cursor := buffer.GetCursor()
-	cursor.Position = first
+	cursor.Position = Position{
+		Row: start.Row,
+		Col: charStart(buffer.GetLineRunes(start.Row), start.Col),
+	}
 	buffer.SetCursor(cursor)
 
-	setYankHighlight(editor, Range{Start: first, End: last, Type: SelectionCharacter})
+	setYankHighlight(editor, Range{
+		Start: start,
+		End:   last,
+		Type:  SelectionCharacter,
+	})
+
 	if err := yankText(editor, textIn(buffer, start, last, registerCharwise)); err != nil {
 		setYankHighlight(editor, Range{})
 		return &EditorError{
@@ -269,6 +278,7 @@ func yankRange(editor Editor, buffer Buffer, start, last Position) *EditorError 
 			err: err,
 		}
 	}
+
 	return nil
 }
 

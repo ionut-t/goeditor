@@ -546,7 +546,10 @@ func (e *editor) GetSelectionStatus(pos Position) SelectionType {
 	}
 
 	selStart, selEnd := NormalizeSelection(sel.Start, sel.End)
-	selEnd = lastRuneOf(e.buffer, selEnd) // the end takes its composing characters
+	// Whole characters are drawn: a start on a composing character takes
+	// its base, and the end takes its composing characters.
+	selStart.Col = charStart(e.buffer.GetLineRunes(selStart.Row), selStart.Col)
+	selEnd = lastRuneOf(e.buffer, selEnd)
 
 	isLineWise := sel.Type == SelectionLine
 	if isLineWise {
