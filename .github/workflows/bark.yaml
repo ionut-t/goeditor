@@ -1,12 +1,12 @@
 name: Bark
 
-# Reviews run when a pull request is opened (after its description is
-# written) or reopened, and on every push to it.
+# On eligible newly opened pull requests, Bark reviews after the description
+# job succeeds. Reopening a pull request or pushing commits does not trigger Bark.
 #
 # These labels run Bark on demand, and are then removed so they can be added
 # again: "bark: review" reviews what's new since Bark's last review,
-# "bark: full review" reviews the whole pull request (with inline comments
-# off, both do), and "bark: describe" writes the description again. No other
+# "bark: full review" reviews the whole pull request, and "bark: describe"
+# writes the description again. No other
 # label starts anything; "bark: as <name>" only picks the reviewer for the
 # pull request's later reviews.
 on:
