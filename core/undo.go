@@ -174,9 +174,10 @@ func (e *editor) keepCursorOffComposing() {
 // it, lands in the open undo step. Undo and redo apply their edits to the
 // wrapped buffer directly, so they are not recorded a second time.
 //
-// A delete or SetContent also keeps the cursor inside the text, so a host
-// editing through GetBuffer() can't leave it past a line's end or the last
-// line, whether or not the wrapped Buffer clamps it. Inserts can't do that.
+// A delete or SetContent keeps the cursor and active visual anchor inside the
+// text, so a host editing through GetBuffer() can't leave them past a line's
+// end or the last line, whether or not the wrapped Buffer clamps the cursor.
+// Inserts can't do that.
 type recordingBuffer struct {
 	Buffer
 	e *editor
@@ -218,12 +219,32 @@ func (b *recordingBuffer) SetContent(content []byte) {
 	b.e.resetRepeat()
 }
 
-// keepCursorInText clamps the cursor after an edit. Preferred is left as it
-// is, as Vim's curswant.
+// keepCursorInText clamps the cursor and active visual anchor after an edit.
+// Preferred is left as it is, as Vim's curswant.
 func (b *recordingBuffer) keepCursorInText() {
 	cursor := b.GetCursor()
 	if clamped := b.e.clampCursor(cursor); clamped != cursor {
 		b.SetCursor(clamped)
+	}
+	b.e.clampVisualAnchor()
+}
+
+// clampVisualAnchor keeps the mode's selection anchor and State.VisualStart
+// in sync when a host edit removes text beneath the anchor. Normal mode may
+// use VisualStart for a yank highlight, so leave it alone outside visual mode.
+func (e *editor) clampVisualAnchor() {
+	var anchor Position
+	var mode visualAnchor
+	switch m := e.currentMode.(type) {
+	case *visualMode:
+		anchor, mode = m.startPos, m
+	case *visualLineMode:
+		anchor, mode = m.startPos, m
+	default:
+		return
+	}
+	if clamped := e.clampCursor(Cursor{Position: anchor}).Position; clamped != anchor {
+		mode.setAnchor(e, clamped)
 	}
 }
 

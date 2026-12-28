@@ -127,3 +127,66 @@ func TestHostEditInInsertMode(t *testing.T) {
 	assert.Equal(t, "abx", content(e))
 	assert.Equal(t, Position{0, 3}, cursorPos(e))
 }
+
+// Host edits must clamp both the visible selection and the anchor consumed by
+// the next visual operator, including when the host's buffer doesn't clamp.
+func TestHostEditClampsVisualAnchor(t *testing.T) {
+	tests := []struct {
+		name, content, before, after string
+		edit                         func(t *testing.T, b Buffer)
+		anchor                       Position
+		wantContent, wantYank        string
+	}{
+		{"line yank after anchor line deleted", "a\nb\nc", "jjV", "y",
+			func(t *testing.T, b Buffer) { require.Nil(t, b.DeleteRunesAt(1, 1, 2)) },
+			Position{1, 0}, "a\nb", "b\n"},
+		{"character yank after anchor line deleted", "a\nb\nc", "jjv", "y",
+			func(t *testing.T, b Buffer) { require.Nil(t, b.DeleteRunesAt(1, 1, 2)) },
+			Position{1, 0}, "a\nb", "b"},
+		{"line delete after anchor line deleted", "a\nb\nc", "jjV", "d",
+			func(t *testing.T, b Buffer) { require.Nil(t, b.DeleteRunesAt(1, 1, 2)) },
+			Position{1, 0}, "a", ""},
+		{"anchor column shortened", "abcdef\nxy", "4lvj", "",
+			func(t *testing.T, b Buffer) { require.Nil(t, b.DeleteRunesAt(0, 2, 4)) },
+			Position{0, 2}, "ab\nxy", ""},
+		{"SetContent removes anchor", "abc\ndef\nghi", "jjllv", "",
+			func(_ *testing.T, b Buffer) { b.SetContent([]byte("x\ny")) },
+			Position{1, 1}, "x\ny", ""},
+		{"SetContent empties anchor", "abc\ndef", "jllV", "",
+			func(_ *testing.T, b Buffer) { b.SetContent(nil) },
+			Position{0, 0}, "", ""},
+		{"in-range anchor unchanged", "abc\ndef", "lvj", "",
+			func(t *testing.T, b Buffer) { require.Nil(t, b.DeleteRunesAt(0, 2, 1)) },
+			Position{0, 1}, "ab\ndef", ""},
+	}
+	for _, tt := range tests {
+		for _, unclamped := range []bool{false, true} {
+			name := tt.name
+			if unclamped {
+				name += ", buffer that doesn't clamp"
+			}
+			t.Run(name, func(t *testing.T) {
+				e, cb := newTestEditorWithClipboard(tt.content)
+				if unclamped {
+					e.SetBuffer(&unclampedBuffer{Buffer: NewBufferFromBytes([]byte(tt.content))})
+				}
+				keys(e, []rune(tt.before)...)
+				tt.edit(t, e.GetBuffer())
+				assert.Equal(t, tt.anchor, e.GetState().VisualStart, "state anchor")
+				switch m := e.GetMode().(type) {
+				case *visualMode:
+					assert.Equal(t, tt.anchor, m.startPos, "character mode anchor")
+				case *visualLineMode:
+					assert.Equal(t, tt.anchor, m.startPos, "line mode anchor")
+				default:
+					t.Fatal("expected visual mode")
+				}
+				keys(e, []rune(tt.after)...)
+				assert.Equal(t, tt.wantContent, content(e))
+				if tt.wantYank != "" {
+					assert.Equal(t, tt.wantYank, cb.content)
+				}
+			})
+		}
+	}
+}
