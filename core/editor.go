@@ -32,12 +32,13 @@ const (
 	SelectionLine                           // Position is part of a line-wise visual selection
 )
 
-type copyType int
-
-const (
-	yankType copyType = iota
-	cutType
-)
+// Range is a span of the buffer from Start to End, both inclusive, of one
+// selection type: a charwise Range takes the text between them, a linewise
+// one the whole lines. The zero Range (Type SelectionNone) is no range.
+type Range struct {
+	Start, End Position
+	Type       SelectionType
+}
 
 // Editor represents the main editor interface
 type Editor interface {
@@ -135,7 +136,6 @@ type Editor interface {
 	UndoLine() ([]TextEdit, error) // Vim's 'U' — undo all recent changes on one line
 	PasteAfter() (string, error)   // Paste from clipboard after/below cursor
 	PasteBefore() (string, error)  // Paste from clipboard before/above cursor
-	Copy(op copyType) error        // Copy to clipboard
 
 	// Viewport scrolling. State.TopLine is the first line in the window; the UI
 	// draws from it and supplies line heights so wrapped lines count in rows.
@@ -524,21 +524,34 @@ func (e *editor) IsSelected() bool {
 	return e.state.VisualStart.Row != -1
 }
 
-func (e *editor) GetSelectionStatus(pos Position) SelectionType {
-	state := e.GetState() // Get current state
-	buffer := e.GetBuffer()
-	cursor := buffer.GetCursor()
+// highlightedRange returns the visual selection, from VisualStart to the
+// cursor, or with none, the yank highlight.
+func (e *editor) highlightedRange() Range {
+	if e.state.VisualStart.Row == -1 {
+		return e.state.YankHighlight
+	}
+	t := SelectionCharacter
+	if e.state.Mode == VisualLineMode {
+		t = SelectionLine
+	}
+	return Range{Start: e.state.VisualStart, End: e.buffer.GetCursor().Position, Type: t}
+}
 
-	if state.VisualStart.Row == -1 { // No selection active
+// GetSelectionStatus reports whether pos is in the visual selection or, in
+// no visual selection, in the text the last yank highlights.
+func (e *editor) GetSelectionStatus(pos Position) SelectionType {
+	sel := e.highlightedRange()
+	if sel.Type == SelectionNone {
 		return SelectionNone
 	}
 
-	// Normalize selection range using the accessible function
-	selStart, selEnd := NormalizeSelection(state.VisualStart, cursor.Position)
-	selEnd = lastRuneOf(buffer, selEnd) // the end takes its composing characters
+	selStart, selEnd := NormalizeSelection(sel.Start, sel.End)
+	// Whole characters are drawn: a start on a composing character takes
+	// its base, and the end takes its composing characters.
+	selStart.Col = charStart(e.buffer.GetLineRunes(selStart.Row), selStart.Col)
+	selEnd = lastRuneOf(e.buffer, selEnd)
 
-	// Check if this is line-wise selection (either visual-line mode or yank line selection)
-	isLineWise := state.Mode == VisualLineMode || state.YankSelection == SelectionLine
+	isLineWise := sel.Type == SelectionLine
 	if isLineWise {
 		if pos.Row >= selStart.Row && pos.Row <= selEnd.Row {
 			return SelectionLine
@@ -639,6 +652,6 @@ func (e *editor) CommandPending() bool {
 func (e *editor) ResetSelection() {
 	state := e.GetState()
 	state.VisualStart = Position{Row: -1, Col: -1}
-	state.YankSelection = SelectionNone
+	state.YankHighlight = Range{}
 	e.SetState(state)
 }

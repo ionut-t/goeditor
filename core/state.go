@@ -27,8 +27,11 @@ type State struct {
 	ViewportWidth  int // Number of columns that can be displayed
 
 	// Visual mode
-	VisualStart   Position      // Starting position for visual selection (Use Position{-1,-1} if not active)
-	YankSelection SelectionType // Type of selection for yank highlighting from normal mode (None, Character, or Line)
+	VisualStart Position // Starting position for visual selection (Use Position{-1,-1} if not active)
+	// YankHighlight is the text the last yank took, which the UI highlights
+	// for a moment after it; the zero Range when there is none or the yank
+	// took nothing (y0 in column 0).
+	YankHighlight Range
 
 	// Command handling
 	SearchQuery       SearchQuery // Current search query (for Search command)

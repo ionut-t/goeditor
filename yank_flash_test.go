@@ -28,12 +28,12 @@ func TestYankFlashClear(t *testing.T) {
 	t.Run("clears the highlight a visual yank leaves", func(t *testing.T) {
 		m := typeText("vly")(newModel())
 		require.True(t, m.IsNormalMode())
-		require.Equal(t, core.SelectionCharacter, m.GetEditor().GetState().YankSelection)
+		require.Equal(t, core.SelectionCharacter, m.GetEditor().GetState().YankHighlight.Type)
 
 		m, _ = m.Update(clearYankMsg{})
 		state := m.GetEditor().GetState()
 		assert.Equal(t, core.Position{Row: -1, Col: -1}, state.VisualStart)
-		assert.Equal(t, core.SelectionNone, state.YankSelection)
+		assert.Equal(t, core.SelectionNone, state.YankHighlight.Type)
 		assert.True(t, m.IsNormalMode())
 	})
 

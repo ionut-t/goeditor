@@ -48,7 +48,7 @@ func (m *visualMode) Enter(editor Editor, buffer Buffer) {
 	// Update editor state to reflect visual mode is active
 	state := editor.GetState()
 	state.VisualStart = m.startPos
-	state.YankSelection = SelectionNone // a new selection, not a yank highlight
+	state.YankHighlight = Range{} // a new selection, not a yank highlight
 	// VisualEnd is implicitly the current cursor position
 	editor.SetState(state)
 }
@@ -296,7 +296,7 @@ func (m *visualMode) handleAction(editor Editor, buffer Buffer, key KeyEvent, co
 			return true, nil
 		}
 		if key.Rune == 'x' {
-			_ = editor.Copy(cutType)
+			_ = cutText(editor, textIn(buffer, m.startPos, cursor.Position, registerCharwise))
 		}
 		var finalPos Position
 		var contentDeleted string
@@ -312,23 +312,21 @@ func (m *visualMode) handleAction(editor Editor, buffer Buffer, key KeyEvent, co
 		return true, err
 
 	case 'y': // Yank (Copy) selected text
-		if copyErr := editor.Copy(yankType); copyErr != nil {
+		start, end := NormalizeSelection(m.startPos, cursor.Position)
+		if copyErr := yankText(editor, textIn(buffer, start, end, registerCharwise)); copyErr != nil {
 			err = &EditorError{
 				id:  ErrCopyFailedId,
 				err: copyErr,
 			}
 		} else {
-			// Vim leaves the cursor at the start of the selection. The rest
-			// stays selected as a yank highlight, as after yw.
-			start, end := NormalizeSelection(m.startPos, cursor.Position)
+			// Vim leaves the cursor at the start of the selection, which
+			// normal mode pulls off a line break. The yanked text stays
+			// highlighted, as after yw.
 			cursor.Position = start
 			buffer.SetCursor(cursor)
 			editor.SetNormalMode()
 			endVisualOperator(buffer) // the start can be a line break
-			state = editor.GetState()
-			state.VisualStart = end
-			state.YankSelection = SelectionCharacter
-			editor.SetState(state)
+			setYankHighlight(editor, Range{Start: start, End: end, Type: SelectionCharacter})
 		}
 		editor.ResetPendingCount()
 		return true, err
@@ -369,7 +367,7 @@ func (m *visualMode) handleAction(editor Editor, buffer Buffer, key KeyEvent, co
 		if !state.WithInsertMode {
 			return true, nil
 		}
-		_ = editor.Copy(cutType)
+		_ = cutText(editor, textIn(buffer, m.startPos, cursor.Position, registerCharwise))
 		var finalPos Position
 		_, finalPos, err = deleteVisualSelection(editor, buffer, m.startPos, cursor.Position)
 		if err == nil {

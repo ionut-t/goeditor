@@ -631,7 +631,7 @@ func (m *Model) renderVisibleSliceDefault() {
 	searchHighlightStyle := m.theme.SearchHighlightStyle
 
 	// Check if we're highlighting a yank operation
-	if state.YankSelection != core.SelectionNone {
+	if state.YankHighlight.Type != core.SelectionNone {
 		selectionStyle = m.theme.HighlightYankStyle
 	}
 
@@ -1124,7 +1124,7 @@ func (m *Model) renderVisibleSliceWithSyntax() {
 	searchHighlightStyle := m.theme.SearchHighlightStyle
 
 	// Check if we're highlighting a yank operation
-	if state.YankSelection != core.SelectionNone {
+	if state.YankHighlight.Type != core.SelectionNone {
 		selectionStyle = m.theme.HighlightYankStyle
 	}
 

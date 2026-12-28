@@ -155,6 +155,9 @@ func TestVisualYankEndsVisual(t *testing.T) {
 		}{
 			{"lvly", SelectionCharacter, []Position{{0, 1}, {0, 2}}, []Position{{0, 0}, {0, 3}}},
 			{"lllvjhy", SelectionCharacter, []Position{{0, 3}, {1, 2}}, []Position{{0, 2}, {1, 3}}},
+			// Starting on a line break: the cursor moves back onto the last
+			// char, which wasn't yanked.
+			{"v$ojy", SelectionCharacter, []Position{{1, 0}}, []Position{{0, 5}, {1, 1}}},
 			{"jVjy", SelectionLine, []Position{{1, 0}, {2, 5}}, []Position{{0, 0}}},
 			{"jjVky", SelectionLine, []Position{{1, 0}, {2, 5}}, []Position{{0, 0}}},
 		}
@@ -162,7 +165,7 @@ func TestVisualYankEndsVisual(t *testing.T) {
 			t.Run(tt.keys, func(t *testing.T) {
 				e, _ := newTestEditorWithClipboard(text)
 				typeKeys(t, e, tt.keys)
-				assert.Equal(t, tt.want, e.GetState().YankSelection)
+				assert.Equal(t, tt.want, e.GetState().YankHighlight.Type)
 				for _, p := range tt.on {
 					assert.Equal(t, tt.want, e.GetSelectionStatus(p), "%v", p)
 				}

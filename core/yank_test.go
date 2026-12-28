@@ -413,10 +413,10 @@ func (failWriteClipboard) Read() (string, error) { return "", nil }
 // TestYankClipboardWriteError checks that a failing clipboard write is wrapped,
 // so callers can match the underlying error with errors.Is.
 func TestYankClipboardWriteError(t *testing.T) {
-	t.Run("Copy", func(t *testing.T) {
+	t.Run("yankText", func(t *testing.T) {
 		e := New(failWriteClipboard{})
 		e.SetContent([]byte("hello"))
-		err := e.Copy(yankType)
+		err := yankText(e, textIn(e.GetBuffer(), Position{}, Position{Col: 4}, registerCharwise))
 		require.Error(t, err)
 		assert.ErrorIs(t, err, errClipboardWrite)
 		assert.EqualError(t, err, "failed to copy to clipboard: clipboard write failed")
@@ -434,3 +434,58 @@ func TestYankClipboardWriteError(t *testing.T) {
 		assert.ErrorIs(t, err, errClipboardWrite)
 	})
 }
+
+// TestYankHighlightRange checks that State.YankHighlight holds the text the
+// yank took, while whole characters are drawn highlighted.
+func TestYankHighlightRange(t *testing.T) {
+	t.Run("starting on a composing character", func(t *testing.T) {
+		e, cb := newTestEditorWithClipboard("a\u0301bc")
+		typeKeys(t, e, "$yTa")
+		assert.Equal(t, "\u0301b", cb.content)
+		assert.Equal(t, Range{Start: Position{0, 1}, End: Position{0, 2}, Type: SelectionCharacter}, e.GetState().YankHighlight)
+		assert.Equal(t, SelectionCharacter, e.GetSelectionStatus(Position{0, 0}), "the base is drawn with its mark")
+		assert.Equal(t, Position{0, 0}, cursorPos(e))
+	})
+
+	t.Run("an empty yank clears it", func(t *testing.T) {
+		e, cb := newTestEditorWithClipboard("abc\ndef")
+		typeKeys(t, e, "yy")
+		require.Equal(t, SelectionLine, e.GetState().YankHighlight.Type)
+		typeKeys(t, e, "y0")
+		assert.Empty(t, cb.content)
+		assert.Equal(t, Range{}, e.GetState().YankHighlight)
+		assert.Equal(t, SelectionNone, e.GetSelectionStatus(Position{0, 0}))
+	})
+}
+
+// TestEmptyYankWriteErrorClearsHighlight checks that a failed empty yank
+// clears the previous yank's highlight, as any other failed yank does.
+func TestEmptyYankWriteErrorClearsHighlight(t *testing.T) {
+	clip := &toggleClipboard{}
+	e := New(clip)
+	e.SetContent([]byte("abc"))
+	typeKeys(t, e, "yy")
+	require.Equal(t, SelectionLine, e.GetState().YankHighlight.Type)
+
+	clip.fail = true
+	require.Nil(t, e.HandleKey(KeyEvent{Rune: 'y'}))
+	err := e.HandleKey(KeyEvent{Rune: '0'})
+	require.NotNil(t, err)
+	assert.Equal(t, ErrFailedToYankId, err.ID())
+	assert.Equal(t, Range{}, e.GetState().YankHighlight)
+}
+
+// toggleClipboard fails its writes while fail is set.
+type toggleClipboard struct {
+	content string
+	fail    bool
+}
+
+func (c *toggleClipboard) Write(s string) error {
+	if c.fail {
+		return errClipboardWrite
+	}
+	c.content = s
+	return nil
+}
+func (c *toggleClipboard) Read() (string, error) { return c.content, nil }

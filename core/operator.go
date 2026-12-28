@@ -60,8 +60,8 @@ func applyOperatorToRange(editor Editor, buffer Buffer, op operator, start, end 
 		}
 
 	case opYank:
-		// editor.Copy is inclusive of both ends, so step the exclusive end back
-		// one. From column 0 that is the line break above, which Copy includes.
+		// yankRange is inclusive of both ends, so step the exclusive end back
+		// one. From column 0 that is the line break above, which it includes.
 		last := Position{Row: end.Row, Col: end.Col - 1}
 		if end.Col == 0 {
 			last = Position{Row: end.Row - 1, Col: buffer.LineRuneCount(end.Row - 1)}
@@ -109,10 +109,12 @@ func applyOperatorToEmptyRange(editor Editor, op operator) *EditorError {
 		if !ok {
 			return nil
 		}
+		setYankHighlight(editor, Range{}) // also if the yank fails, as other yanks do
 		if err := o.yankNothing(); err != nil {
 			return &EditorError{id: ErrFailedToYankId, err: err}
 		}
 	}
+
 	return nil
 }
 
@@ -249,34 +251,34 @@ func charsRightEnd(buffer Buffer, start Position, count int, wrap bool) Position
 }
 
 // yankRange yanks the character-wise range [start, last], both inclusive; a
-// last on a line break includes it. The cursor goes to start.
+// last on a line break includes it. The cursor moves to the start of the
+// character holding start, which is before start when start is a composing
+// rune.
 func yankRange(editor Editor, buffer Buffer, start, last Position) *EditorError {
-	state := editor.GetState()
-	state.VisualStart = last
-	state.YankSelection = SelectionCharacter
-	editor.SetState(state)
-
+	// T can start the range on a composing character ($yT on a target with
+	// composing characters); the yank takes it, but the cursor goes to the
+	// start of its character.
 	cursor := buffer.GetCursor()
-	cursor.Position = start
+	cursor.Position = Position{
+		Row: start.Row,
+		Col: charStart(buffer.GetLineRunes(start.Row), start.Col),
+	}
 	buffer.SetCursor(cursor)
 
-	if err := editor.Copy(yankType); err != nil {
-		state.VisualStart = Position{-1, -1}
-		state.YankSelection = SelectionNone
-		editor.SetState(state)
+	setYankHighlight(editor, Range{
+		Start: start,
+		End:   last,
+		Type:  SelectionCharacter,
+	})
+
+	if err := yankText(editor, textIn(buffer, start, last, registerCharwise)); err != nil {
+		setYankHighlight(editor, Range{})
 		return &EditorError{
 			id:  ErrFailedToYankId,
 			err: err,
 		}
 	}
-	// T can start the range on a composing character ($yT on a target with
-	// composing characters); the yank takes it, but the cursor goes back to
-	// the start of its character.
-	cursor = buffer.GetCursor()
-	if col := charStart(buffer.GetLineRunes(cursor.Position.Row), cursor.Position.Col); col != cursor.Position.Col {
-		cursor.Position.Col = col
-		buffer.SetCursor(cursor)
-	}
+
 	return nil
 }
 

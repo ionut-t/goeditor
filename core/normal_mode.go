@@ -76,9 +76,11 @@ func (m *normalMode) Enter(editor Editor, buffer Buffer) {
 	editor.UpdateCommand("")
 
 	m.clearPendingState(editor)
-	// Clear visual selection when entering normal mode
+	// Clear the visual selection, and a yank highlight left from before
+	// another mode, when entering normal mode
 	state := editor.GetState()
 	state.VisualStart = Position{-1, -1}
+	state.YankHighlight = Range{}
 	editor.SetState(state)
 
 	// Visual mode can leave the cursor after the last character; normal mode
