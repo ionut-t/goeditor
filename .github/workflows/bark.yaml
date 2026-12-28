@@ -1,15 +1,14 @@
 name: Bark
 
-# When a PR is opened, Bark writes its description and then reviews it
-# (PRs from chore/, docs/ and build/ branches get the description only).
-# Labels re-run either job on request:
-#   "bark: describe" generates the PR description.
-#   "bark: review"   reviews the PR.
-# Each job removes its label when done (even on failure), so adding the label
-# again re-runs it. Pushes to an open PR don't trigger anything.
-# PRs from forks are skipped, on open and on labels: GitHub gives their
-# workflows no secrets and a read-only token, so Bark can't run on them here.
-# Run bark locally for those (bark review --pr <n> --comment).
+# On eligible newly opened pull requests, Bark reviews after the description
+# job succeeds. Reopening a pull request or pushing commits does not trigger Bark.
+#
+# These labels run Bark on demand, and are then removed so they can be added
+# again: "bark: review" reviews what's new since Bark's last review,
+# "bark: full review" reviews the whole pull request, and "bark: describe"
+# writes the description again. No other
+# label starts anything; "bark: as <name>" only picks the reviewer for the
+# pull request's later reviews.
 on:
   pull_request:
     types: [opened, labeled]
@@ -27,25 +26,28 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: ionut-t/bark/.github/actions/bark-pr-description@main
+      - uses: ionut-t/bark/.github/actions/bark-pr-description@v2
         with:
-          bark-version: latest
           api-key: ${{ secrets.BARK_API_KEY }}
           model: ${{ vars.BARK_DESCRIPTION_MODEL || vars.BARK_MODEL }}
+          max-prompt-tokens: ${{ vars.BARK_MAX_PROMPT_TOKENS }}
+          timeout: ${{ vars.BARK_TIMEOUT }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Remove describe label
         if: always() && github.event.action == 'labeled'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          LABEL: ${{ github.event.label.name }}
         run: |
-          gh pr edit "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" --remove-label "bark: describe" || true
+          gh pr edit "$PR_NUMBER" --repo "$REPO" --remove-label "$LABEL" ||
+            echo "::warning::Couldn't remove the \"$LABEL\" label. Remove it by hand before adding it again."
 
   review:
     name: AI Code Review
     needs: pr-description
-    # always() lets the job run when pr-description is skipped (a "bark: review" label).
-    # On open, the review waits for the description so it can read it.
     if: >-
       always() && github.event.pull_request.head.repo.full_name == github.repository && (
         (github.event.action == 'opened' && needs.pr-description.result == 'success'
@@ -56,14 +58,15 @@ jobs:
       )
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       pull-requests: write
     steps:
-      - uses: ionut-t/bark/.github/actions/bark-review@main
+      - uses: ionut-t/bark/.github/actions/bark-review@v2
         with:
-          bark-version: latest
           api-key: ${{ secrets.BARK_API_KEY }}
           model: ${{ vars.BARK_MODEL }}
+          max-prompt-tokens: ${{ vars.BARK_MAX_PROMPT_TOKENS }}
+          timeout: ${{ vars.BARK_TIMEOUT }}
           inline-comments: true
           fail-on: high
           with-description: ${{ needs.pr-description.result == 'success' }}
@@ -72,10 +75,13 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Remove review label
+        # Runs even if the review failed, so adding the label again retries.
         if: always() && github.event.action == 'labeled'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           LABEL: ${{ github.event.label.name }}
-        run: gh pr edit "$PR_NUMBER" --repo "$REPO" --remove-label "$LABEL" || true
+        run: |
+          gh pr edit "$PR_NUMBER" --repo "$REPO" --remove-label "$LABEL" ||
+            echo "::warning::Couldn't remove the \"$LABEL\" label. Remove it by hand before adding it again."
