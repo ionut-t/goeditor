@@ -468,10 +468,8 @@ func TestEmptyYankWriteErrorClearsHighlight(t *testing.T) {
 	require.Equal(t, SelectionLine, e.GetState().YankHighlight.Type)
 
 	clip.fail = true
-	var err *EditorError
-	for _, r := range "y0" {
-		err = e.HandleKey(KeyEvent{Rune: r})
-	}
+	require.Nil(t, e.HandleKey(KeyEvent{Rune: 'y'}))
+	err := e.HandleKey(KeyEvent{Rune: '0'})
 	require.NotNil(t, err)
 	assert.Equal(t, ErrFailedToYankId, err.ID())
 	assert.Equal(t, Range{}, e.GetState().YankHighlight)
