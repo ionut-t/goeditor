@@ -6,8 +6,6 @@ Determine the type of PR from the changes and use the appropriate structure belo
 
 **Type: Feature or Enhancement**
 
-# [Feature Name]
-
 ## What
 
 One-sentence summary of what this adds or changes.
@@ -46,6 +44,10 @@ What caused it.
 
 What changed and why it resolves the issue.
 
+## Testing
+
+The tests the diff adds or changes, and what they cover.
+
 ---
 
 **Type: Refactor / Chore / Docs**
@@ -63,11 +65,15 @@ Reason for the change.
 **Guidelines:**
 
 - Use British English
+- Don't add a title: the pull request already has one
+- State only what the diff and commits show. Don't state a user impact, root cause, motivation or Vim behaviour they don't support; leave it out instead
+- Never claim that a test or command was run
 - Keep titles under 72 characters
 - Write in imperative mood ("add `ci` motion" not "added `ci` motion")
 - PR title must follow the conventional commit format used in this repo: `type(scope): summary`
 - Call out breaking changes to the public API (`Editor`, `Buffer`, `EditorMode`) explicitly, and follow "Breaking changes" below
 - Include issue numbers if found in commits or branch name (e.g. "Fixes #123")
+- If any commit has an `Assisted-by: <tool> (<model-id>)` trailer, add an `## AI Assistance` section after every other section. Give each tool and model one line, named exactly as in the trailers: `- <tool> (<model-id>)`. Leave the section out if no commit has such a trailer
 
 ---
 
@@ -85,7 +91,7 @@ END_COMMIT_OVERRIDE
 
 Rules for the block:
 
-- Put it last, as plain text: not in a code block, not under a heading, no Markdown around it.
+- Put it last, after the `## AI Assistance` section if there is one, as plain text: not in a code block, no heading of its own, no Markdown around it.
 - The first line is the PR title, with `!` after the type or scope (`fix(editor)!: …`). The title of the PR itself must have the `!` too.
 - `BREAKING CHANGE:` starts its line, with nothing before it (a `##` heading or `**` bold is ignored by the parser), and the whole footer is one unwrapped line. List several breaking changes in that one line, separated by semicolons.
 - The block replaces every commit of the PR in the changelog, so it must be the only description of the PR there. If the PR also has a separate change worth its own changelog entry, add it as another conventional commit line inside the block, after the footer, separated by a blank line.

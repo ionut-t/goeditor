@@ -10,8 +10,10 @@ CONTRIBUTING.md first. In short:
 - Say in the PR description that you wrote the change, and name the tool
   and model. If you wrote only part of it, say which part.
 - Structure the PR description as `.bark/pr.md` says, including its block
-  for breaking changes. Also say how the change was checked. Only list
-  checks that were really run.
+  for breaking changes, but don't run `bark pr`: it calls a model. Also say
+  how the change was checked and which parts you wrote; `.bark/pr.md` leaves
+  those out because `bark pr` can't know them. Only list checks that were
+  really run.
 - End every commit you write or help with this trailer, using your tool's
   name and the exact model ID, one line per tool:
 
