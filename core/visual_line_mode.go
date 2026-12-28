@@ -49,8 +49,8 @@ func (m *visualLineMode) Enter(editor Editor, buffer Buffer) {
 	editor.ResetPendingCount()
 	// Update editor state to reflect visual mode is active (use same flag)
 	state := editor.GetState()
-	state.VisualStart = m.startPos      // Use VisualStart to indicate visual active
-	state.YankSelection = SelectionNone // a new selection, not a yank highlight
+	state.VisualStart = m.startPos // Use VisualStart to indicate visual active
+	state.YankHighlight = Range{}  // a new selection, not a yank highlight
 	editor.SetState(state)
 }
 
@@ -183,7 +183,7 @@ func (m *visualLineMode) handleAction(editor Editor, buffer Buffer, key KeyEvent
 			return true, nil
 		}
 		if key.Rune == 'x' {
-			_ = editor.Copy(cutType)
+			_ = cutText(editor, textIn(buffer, m.startPos, cursor.Position, registerLinewise))
 		}
 		startRow, endRow := m.selectionRows(cursor.Position.Row)
 		markChangeStart(editor, m.changeStart(cursor.Position))
@@ -201,7 +201,7 @@ func (m *visualLineMode) handleAction(editor Editor, buffer Buffer, key KeyEvent
 		return true, err
 
 	case 'y': // Yank selected lines
-		if copyErr := editor.Copy(yankType); copyErr != nil {
+		if copyErr := yankText(editor, textIn(buffer, m.startPos, cursor.Position, registerLinewise)); copyErr != nil {
 			err = &EditorError{
 				id:  ErrCopyFailedId,
 				err: copyErr,
@@ -218,10 +218,7 @@ func (m *visualLineMode) handleAction(editor Editor, buffer Buffer, key KeyEvent
 			}
 			editor.SetNormalMode()
 			endVisualOperator(buffer) // the cursor can be on a line break
-			state = editor.GetState()
-			state.VisualStart = other
-			state.YankSelection = SelectionLine
-			editor.SetState(state)
+			setYankHighlight(editor, Range{Start: buffer.GetCursor().Position, End: other, Type: SelectionLine})
 		}
 		return true, err
 
@@ -286,7 +283,7 @@ func (m *visualLineMode) handleAction(editor Editor, buffer Buffer, key KeyEvent
 		if !state.WithInsertMode {
 			return true, nil
 		}
-		_ = editor.Copy(cutType)
+		_ = cutText(editor, textIn(buffer, m.startPos, cursor.Position, registerLinewise))
 		startRow, endRow := m.selectionRows(cursor.Position.Row)
 		markChangeStart(editor, m.changeStart(cursor.Position))
 		err = changeLineRange(editor, buffer, startRow, endRow)

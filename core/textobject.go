@@ -451,29 +451,21 @@ func paragraphDeleteRange(buffer Buffer, startRow, endRow int) (start, end Posit
 
 func yankParagraphTextObject(editor Editor, buffer Buffer, modifier rune) *EditorError {
 	cursor := buffer.GetCursor()
-	state := editor.GetState()
 
 	startRow, endRow, found := paragraphRows(buffer, cursor.Position, modifier)
 	if !found {
 		return nil
 	}
 
-	lastCol := buffer.LineRuneCount(endRow)
-	if lastCol > 0 {
-		lastCol-- // make inclusive for VisualStart / cursor position used by Copy
-	}
+	start := Position{Row: startRow}
+	end := Position{Row: endRow, Col: max(buffer.LineRuneCount(endRow)-1, 0)}
+	setYankHighlight(editor, Range{Start: start, End: end, Type: SelectionLine})
 
-	state.VisualStart = Position{Row: startRow, Col: 0}
-	state.YankSelection = SelectionLine
-	editor.SetState(state)
-
-	cursor.Position = Position{Row: endRow, Col: lastCol}
+	cursor.Position = end
 	buffer.SetCursor(cursor)
 
-	if err := editor.Copy(yankType); err != nil {
-		state.VisualStart = Position{-1, -1}
-		state.YankSelection = SelectionNone
-		editor.SetState(state)
+	if err := yankText(editor, textIn(buffer, start, end, registerLinewise)); err != nil {
+		setYankHighlight(editor, Range{})
 		return &EditorError{id: ErrFailedToYankId, err: err}
 	}
 
@@ -1228,19 +1220,14 @@ func blockSearchStart(buffer Buffer, pos Position, openChar rune) Position {
 func applyCharRangeOp(editor Editor, buffer Buffer, startPos, endPos Position, op operator) *EditorError {
 	switch op {
 	case opYank:
-		state := editor.GetState()
-		state.VisualStart = endPos
-		state.YankSelection = SelectionCharacter
-		editor.SetState(state)
+		setYankHighlight(editor, Range{Start: startPos, End: endPos, Type: SelectionCharacter})
 
 		cursor := buffer.GetCursor()
 		cursor.Position = startPos
 		buffer.SetCursor(cursor)
 
-		if err := editor.Copy(yankType); err != nil {
-			state.VisualStart = Position{-1, -1}
-			state.YankSelection = SelectionNone
-			editor.SetState(state)
+		if err := yankText(editor, textIn(buffer, startPos, endPos, registerCharwise)); err != nil {
+			setYankHighlight(editor, Range{})
 			return &EditorError{id: ErrFailedToYankId, err: err}
 		}
 

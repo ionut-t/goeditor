@@ -413,10 +413,10 @@ func (failWriteClipboard) Read() (string, error) { return "", nil }
 // TestYankClipboardWriteError checks that a failing clipboard write is wrapped,
 // so callers can match the underlying error with errors.Is.
 func TestYankClipboardWriteError(t *testing.T) {
-	t.Run("Copy", func(t *testing.T) {
+	t.Run("yankText", func(t *testing.T) {
 		e := New(failWriteClipboard{})
 		e.SetContent([]byte("hello"))
-		err := e.Copy(yankType)
+		err := yankText(e, textIn(e.GetBuffer(), Position{}, Position{Col: 4}, registerCharwise))
 		require.Error(t, err)
 		assert.ErrorIs(t, err, errClipboardWrite)
 		assert.EqualError(t, err, "failed to copy to clipboard: clipboard write failed")
