@@ -7,18 +7,18 @@ A feature-rich, Vim-inspired text editor library for Go, built on [Bubble Tea](h
 ## Features
 
 - **Multiple editing modes**: Normal, Insert, Visual, Visual Line, and Command modes
-- **Vim-style keybindings**: Navigate and edit text efficiently with familiar Vim commands
-- **Unicode support**: Full support for international characters and emojis
-- **Undo/Redo**: Navigate through your editing history, including Vim's line-wise `U`
+- **Vim-style keybindings**: Move around and edit with familiar Vim commands
+- **Unicode support**: Handles international characters and emojis
+- **Undo/Redo**: Step back and forth through your editing history, including Vim's line-wise `U`
 - **Key mapping**: Vim-compatible `:map` family plus a Go API for remapping any key
 - **Search functionality**: Find text within your document
 - **Clipboard integration**: Yank, delete and put through the system clipboard, with Vim's register rules (see [Clipboard and registers](#clipboard-and-registers))
 - **Line wrapping**: Automatic word-wrap for long lines
 - **Custom Themes**: Customizable color schemes and styles with [Lip Gloss](https://github.com/charmbracelet/lipgloss)
 - **Line numbers**: Optional absolute or relative line numbering
-- **Syntax highlighting**: Automatic syntax highlighting for various languages (Go, Python, Markdown, etc.)
+- **Syntax highlighting**: Automatic highlighting for various languages (Go, Python, Markdown, etc.)
 - **Customizable word highlighting**: Highlight specific words with custom styles
-- **Status line**: Shows current mode, cursor position, and file status
+- **Status line**: Shows current mode and cursor position
 - **Responsive**: Adapts to terminal size changes
 - **Cursor modes**: Blinking or steady cursor with mode-specific styling
 - **Focus/Blur**: Programmatic focus management
@@ -43,14 +43,45 @@ import (
     "github.com/ionut-t/goeditor"
 )
 
+type model struct {
+    editor goeditor.Model
+}
+
+func (m model) Init() tea.Cmd {
+    return m.editor.Init()
+}
+
+func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+    switch msg := msg.(type) {
+    case tea.WindowSizeMsg:
+        m.editor.SetSize(msg.Width, msg.Height)
+
+    case tea.KeyPressMsg:
+        if msg.String() == "ctrl+c" {
+            return m, tea.Quit
+        }
+
+    case goeditor.QuitMsg: // :q
+        return m, tea.Quit
+    }
+
+    var cmd tea.Cmd
+    m.editor, cmd = m.editor.Update(msg)
+    return m, cmd
+}
+
+func (m model) View() tea.View {
+    v := tea.NewView(m.editor.View())
+    v.AltScreen = true
+    return v
+}
+
 func main() {
-    m := goeditor.New(80, 24)
-    m.SetContent("Hello, World!\nWelcome to GoEditor.")
-    m.Focus()
+    editor := goeditor.New(80, 24)
+    editor.SetContent("Hello, World!\nWelcome to GoEditor.")
+    editor.Focus()
 
-    p := tea.NewProgram(m)
-
-    if _, err := p.Run(); err != nil {
+    if _, err := tea.NewProgram(model{editor: editor}).Run(); err != nil {
         log.Fatal(err)
     }
 }
@@ -173,8 +204,8 @@ Text the editor wrote to the clipboard keeps its type when it is read back, so `
 - `Backspace` to delete characters
 - Arrow keys for navigation
 - `Ctrl+Space` to manually trigger autocompletion
-- `Ctrl+N` / `Ctrl+P` to navigate suggestions
-- `Ctrl+Y` to accept the selected suggestion
+- `Ctrl+N` / `Ctrl+P` or `Down` / `Up` to navigate suggestions
+- `Ctrl+Y`, `Enter` or `Tab` to accept the selected suggestion
 - `Ctrl+E` / `Esc` to dismiss the completion menu
 
 ### Visual Mode
@@ -200,7 +231,7 @@ Text the editor wrote to the clipboard keeps its type when it is read back, so `
 - `:map`, `:nmap`, `:vmap`, `:imap`, `:omap` and their `noremap` / `unmap` / `mapclear` variants - see [Key Mapping](#key-mapping)
 - `:set history=200` - How many entries each command-line history keeps (Vim's default, 200; `0` keeps none)
 
-The `:` line and the `/` / `?` search lines open empty and keep separate histories, as Vim's: `Up` / `Down` bring back earlier entries that start with what is typed before the cursor, and `Shift+Up` / `Shift+Down`, `PageUp` / `PageDown` and `Ctrl+P` / `Ctrl+N` walk every entry. Lines are added when they are run or abandoned with `Esc`, and `*` / `#` add their pattern. The history lives only as long as the editor; to keep it between sessions, save it with `model.CommandLineHistory(core.CommandHistory)` (and `core.SearchHistory`) when the host quits and restore it with `model.SetCommandLineHistory` (both oldest entry first). `model.SetCommandLineHistorySize` sets the size, as `:set history` does.
+The `:` line and the `/` / `?` search lines open empty and keep separate histories, as in Vim: `Up` / `Down` bring back earlier entries that start with what is typed before the cursor, and `Shift+Up` / `Shift+Down`, `PageUp` / `PageDown` and `Ctrl+P` / `Ctrl+N` walk every entry. Lines are added when they are run or abandoned with `Esc`, and `*` / `#` add their pattern. The history lives only as long as the editor; to keep it between sessions, save it with `model.CommandLineHistory(core.CommandHistory)` (and `core.SearchHistory`) when the host quits and restore it with `model.SetCommandLineHistory` (both oldest entry first). `model.SetCommandLineHistorySize` sets the size, as `:set history` does.
 
 ## Key Mapping
 
@@ -278,8 +309,7 @@ reports a timer is due, pass the token it returned to `TimeoutPendingMapping`
 once the timer fires. Stale tokens are ignored, so a timer that fires after the
 keys were resolved does nothing.
 
-One limitation to be aware of: there is **no `:cmap`** — command-line and search
-input are not mapped.
+There is **no `:cmap`**: command-line and search input are not mapped.
 
 Mappings never rewrite the character argument of `r`, `f`, `F`, `t` or `T` — that
 is data, not a command, exactly as in Vim.
@@ -383,14 +413,16 @@ m.SetWriteFunc(func(_ *string, content string) (core.WriteJob, error) {
 
 ### Handling Editor Events
 
-Handle events in your Bubble Tea `Update` method:
+Handle events in your Bubble Tea `Update` method, and pass every message on to the editor:
 
 ```go
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+    var cmds []tea.Cmd
+
     switch msg := msg.(type) {
     case goeditor.SaveMsg:
-        // The write function's job already wrote msg.Content (see Writing
-        // Files): update your own state, e.g. the file name from msg.Path.
+        // msg.Content is already written (see Writing Files): update your
+        // own state, e.g. the file name from msg.Path.
 
     case goeditor.QuitMsg:
         return m, tea.Quit
@@ -401,24 +433,30 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
         // other apps or local programs: check msg.Target first if the
         // buffer may hold untrusted text.
         if err := goeditor.OpenWithSystem(msg.Target); err != nil {
-            return m, m.editor.DispatchError(err, 3*time.Second)
+            cmds = append(cmds, m.editor.DispatchError(err, 3*time.Second))
         }
 
     case goeditor.YankMsg:
-        return m, m.editor.DispatchMessage(fmt.Sprintf("%d bytes yanked", len(msg.Content)), 3*time.Second)
+        cmds = append(cmds, m.editor.DispatchMessage(fmt.Sprintf("%d bytes yanked", len(msg.Content)), 3*time.Second))
 
     case goeditor.DeleteMsg:
-        return m, m.editor.DispatchMessage(fmt.Sprintf("%d bytes deleted", len(msg.Content)), 3*time.Second)
+        cmds = append(cmds, m.editor.DispatchMessage(fmt.Sprintf("%d bytes deleted", len(msg.Content)), 3*time.Second))
 
     case goeditor.ErrorMsg:
-        return m, m.editor.DispatchError(msg.Error, 3*time.Second)
+        cmds = append(cmds, m.editor.DispatchError(msg.Error, 3*time.Second))
     }
+
+    var cmd tea.Cmd
+    m.editor, cmd = m.editor.Update(msg)
+    cmds = append(cmds, cmd)
+
+    return m, tea.Batch(cmds...)
 }
 ```
 
 ## Autocompletion
 
-GoEditor does not fetch completions itself — it dispatches a `CompletionRequestMsg` when the user triggers completion and expects the host application to respond with `SetCompletions`.
+GoEditor does not fetch completions itself. When the user triggers completion, it dispatches a `CompletionRequestMsg` and expects the host application to answer with a `CompletionResponseMsg` carrying the same context. Pass that message on to the editor's `Update`, which opens the menu.
 
 ```go
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -433,14 +471,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
                 Context:     ctx,
             }
         }
-
-    case goeditor.CompletionResponseMsg:
-        m.editor.SetCompletions(msg.Completions, msg.Context)
     }
+
+    // Every other message, CompletionResponseMsg included, goes to the editor.
+    var cmd tea.Cmd
+    m.editor, cmd = m.editor.Update(msg)
+    return m, cmd
 }
 ```
 
-Enable auto-trigger (fires on every keystroke in Insert mode):
+If you already have the completions, call `m.editor.SetCompletions(completions, msg.Context)` in the `CompletionRequestMsg` case instead of returning a command, and still pass the request on to the editor's `Update`, which is what picks the completions up. Don't call `SetCompletions` for a `CompletionResponseMsg`: it sends that same message, so the two would loop.
+
+Enable auto-trigger (fires as you type ASCII characters or press Backspace in Insert mode):
 
 ```go
 m.WithCompletionAutoTrigger(true)
@@ -449,7 +491,7 @@ m.WithCompletionDebounce(150 * time.Millisecond) // optional debounce
 
 ## Core Package
 
-The `core` package contains the editor engine with no UI dependencies and can be used independently:
+The `core` package is the editor engine. It has no UI dependencies, so you can use it on its own:
 
 ```go
 import "github.com/ionut-t/goeditor/core"
@@ -477,9 +519,9 @@ Bug reports and pull requests are welcome, especially from people who use goedit
 
 ## Acknowledgements
 
-- [Bubble Tea](https://github.com/charmbracelet/bubbletea): A powerful TUI framework for Go.
+- [Bubble Tea](https://github.com/charmbracelet/bubbletea): A TUI framework for Go.
 - [Chroma](https://github.com/alecthomas/chroma): A general purpose syntax highlighter in pure Go.
-- [Lip Gloss](https://github.com/charmbracelet/lipgloss): Style definitions for nice terminal layouts.
+- [Lip Gloss](https://github.com/charmbracelet/lipgloss): Style definitions for terminal layouts.
 - [atotto/clipboard](https://github.com/atotto/clipboard): A cross-platform clipboard package for Go.
 
 ## License

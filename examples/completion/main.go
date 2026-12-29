@@ -43,7 +43,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// can arrive after a newer one.
 		completions := getCompletions(msg.Context)
 		m.editor.SetCompletions(completions, msg.Context)
-		return m, nil
 
 	case editor.ErrorMsg:
 		return m, m.editor.DispatchError(msg.Error, messageDuration)
