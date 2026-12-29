@@ -9,8 +9,7 @@ import (
 // The rows below come from Vim 9.2 (current_word in textobject.c, which
 // serves iw, aw, iW and aW alike), for the objects that cross lines: aw from
 // blanks that end a line, aw on an empty line, and counts. The clipboard
-// starts as emptyRangeReg; normal-mode d and c don't write it yet, so those
-// cases have reg anyReg. A c case stops after the typed Z, in insert mode.
+// starts as emptyRangeReg. A c case stops after the typed Z, in insert mode.
 // col is Preferred (Vim's curswant) after the keys. Left out: iw on an empty
 // last line (Vim reaches into the line above; goeditor keeps the empty
 // range), V (visual line mode has no text objects), and tabs (Preferred is a

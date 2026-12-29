@@ -7,9 +7,8 @@ import (
 )
 
 // The rows below come from Vim 9.2 (current_block in textobject.c). The
-// clipboard starts as emptyRangeReg; normal-mode d and c don't write it yet,
-// so cases that delete text have reg anyReg. A c case stops after the typed
-// Z, in insert mode.
+// clipboard starts as emptyRangeReg. A c case stops after the typed Z, in
+// insert mode.
 
 // TestInnerBlockOverLines checks d, y and c on i( over blocks of several
 // lines. When the close bracket starts its line (after blanks or in column
@@ -317,8 +316,8 @@ func TestInnerBlockSetsColumn(t *testing.T) {
 		{name: "two lines: j ci( esc", content: "f(\n  x\n  y\n  )", keys: "jci(<Esc>", text: "f(\n\n  )", want: Position{1, 0}, reg: anyReg},
 		{name: "blank line: l ci( esc", content: "f(\n  \n  )", keys: "lci(<Esc>", text: "f(\n  \n  )", want: Position{1, 0}, reg: reg},
 		{name: "two blank lines: l ci( esc", content: "f(\n  \n  \n  )", keys: "lci(<Esc>", text: "f(\n  \n  \n  )", want: Position{1, 0}, reg: reg},
-		{name: "empty line: l ci( esc", content: "f(\n\n  )", keys: "lci(<Esc>", text: "f(\n\n  )", want: Position{1, 0}, reg: reg},
-		{name: "empty line, close in column 0: l ci( esc", content: "f(\n\n)", keys: "lci(<Esc>", text: "f(\n\n)", want: Position{1, 0}, reg: reg},
+		{name: "empty line: l ci( esc", content: "f(\n\n  )", keys: "lci(<Esc>", text: "f(\n\n  )", want: Position{1, 0}, reg: "\n"},
+		{name: "empty line, close in column 0: l ci( esc", content: "f(\n\n)", keys: "lci(<Esc>", text: "f(\n\n)", want: Position{1, 0}, reg: "\n"},
 		{name: "empty line before the close: l ci( esc", content: "f(\n  x\n\n  )", keys: "lci(<Esc>", text: "f(\n\n  )", want: Position{1, 0}, reg: anyReg},
 		{name: "text after the open: l ci( esc", content: "f(a,\n  b\n  )", keys: "lci(<Esc>", text: "f(\n  )", want: Position{0, 1}, reg: anyReg},
 		{name: "blanks after the open: l ci( esc", content: "f(  \n  x\n  )", keys: "lci(<Esc>", text: "f(\n  )", want: Position{0, 1}, reg: anyReg},
@@ -613,7 +612,7 @@ func TestBlockObjectFromSelectionOperators(t *testing.T) {
 	tests := []struct {
 		content, keys, want string
 		cursor              Position
-		reg                 string // "" when not checked (d and c don't write the clipboard)
+		reg                 string // "" when not checked
 	}{
 		{nest, "5lvli(y", nest, Position{0, 2}, "ab(cd)ef"},
 		{nest, "5lvli(d", "x()y", Position{0, 2}, ""},
@@ -649,7 +648,7 @@ func TestBlockObjectFromSelectionOperators(t *testing.T) {
 // stays in normal mode. With no block around the cursor, the forward search
 // runs count times, each from the open bracket it found last. '.' repeats
 // the whole count. Rows from Vim 9.2 (current_block); the clipboard starts as
-// "REG", and d and c rows don't check it (they don't write it yet).
+// "REG".
 func TestCountedBlockObjects(t *testing.T) {
 	const nest = "x(a(b(c)d)e)f"     // c at column 6
 	const deep = "x(a(b(c(d)e)f)g)h" // d at column 8

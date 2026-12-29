@@ -130,7 +130,19 @@ func linesChangeStart(buffer Buffer, pos Position, count int) Position {
 	return lineChangeStart(buffer, pos, min(pos.Row+count-1, buffer.LineCount()-1))
 }
 
-// deleteLines deletes `count` lines starting from the cursor row.
+// cutLines is deleteLineRange for a linewise delete (dd, dj, dG, Vd): the
+// deleted lines go in the registers, unless the delete failed.
+func cutLines(editor Editor, buffer Buffer, startRow, endRow int) (string, *EditorError) {
+	content, err := deleteLineRange(editor, buffer, startRow, endRow)
+	if err == nil {
+		deleteText(editor, register{text: content, typ: registerLinewise})
+	}
+
+	return content, err
+}
+
+// deleteLines deletes `count` lines starting from the cursor row, storing
+// them as cutLines does.
 func deleteLines(editor Editor, buffer Buffer, count int) (string, *EditorError) {
 	cursor := buffer.GetCursor()
 	startRow := cursor.Position.Row
@@ -138,7 +150,8 @@ func deleteLines(editor Editor, buffer Buffer, count int) (string, *EditorError)
 	if endRow >= buffer.LineCount() {
 		endRow = buffer.LineCount() - 1
 	}
-	return deleteLineRange(editor, buffer, startRow, endRow)
+
+	return cutLines(editor, buffer, startRow, endRow)
 }
 
 // joinLines implements 'J' and, with spaces off, 'gJ': join the current line

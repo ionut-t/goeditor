@@ -134,8 +134,8 @@ type Editor interface {
 	Undo() ([]TextEdit, error)
 	Redo() ([]TextEdit, error)
 	UndoLine() ([]TextEdit, error) // Vim's 'U' — undo all recent changes on one line
-	PasteAfter() (string, error)   // Paste from clipboard after/below cursor
-	PasteBefore() (string, error)  // Paste from clipboard before/above cursor
+	PasteAfter() (string, error)   // Put the unnamed register after/below the cursor, as p
+	PasteBefore() (string, error)  // Put the unnamed register before/above the cursor, as P
 
 	// Viewport scrolling. State.TopLine is the first line in the window; the UI
 	// draws from it and supplies line heights so wrapped lines count in rows.
@@ -188,6 +188,13 @@ type Editor interface {
 	ResetSelection()
 }
 
+// Clipboard is the unnamed register when one is set (see New): every yank,
+// delete and change writes it, and p and P read it. Read text the editor
+// wrote itself keeps the type it was written with; other text is linewise
+// when it ends in a line break. Write and Read run inside HandleKey, so a
+// slow clipboard delays the key that uses it; one that hands writes to a
+// goroutine must still finish them before the program exits and before
+// its next Read returns.
 type Clipboard interface {
 	Write(text string) error
 	Read() (string, error)
@@ -216,7 +223,8 @@ type editor struct {
 	undoLineRow   int
 	undoLineStart int
 
-	clipboard    Clipboard // Clipboard interface for copy/paste
+	clipboard    Clipboard // the unnamed register when set (see Clipboard)
+	registers    registers
 	updateSignal chan Signal
 
 	// Key mappings (:map and friends).
@@ -277,7 +285,9 @@ type editor struct {
 	changedTick uint64
 }
 
-// New creates a new editor instance
+// New creates a new editor instance. clipboard is its unnamed register; with
+// nil the editor keeps every register itself, as Vim with an empty
+// 'clipboard' option.
 func New(clipboard Clipboard) Editor {
 	e := &editor{
 		modes:         make(map[Mode]EditorMode),

@@ -722,11 +722,9 @@ func TestRepeatVisualPaste(t *testing.T) {
 // selection: count copies of the clipboard replace it, put as one copy is,
 // with the cursor where Vim puts it, one undo step, and . repeating only the
 // delete of the selection. Expected results are from Vim 9.2 (`-u NONE`):
-// text, cursor, the column j and k use, and the mode. The clipboard starts as
-// "REG". After p, Vim's unnamed register gets the replaced text where
-// goeditor's clipboard keeps what it held (the registers gap, a feature of
-// its own); those rows assert goeditor's clipboard and give Vim's register in
-// a comment. After P they agree.
+// text, cursor, the column j and k use, the mode and the unnamed register.
+// The clipboard starts as "REG". After p it holds the replaced text; after P
+// it keeps the yank.
 func TestVisualPutCount(t *testing.T) {
 	const (
 		three = "abcdef\nabcdef\nabcdef"
@@ -744,56 +742,56 @@ func TestVisualPutCount(t *testing.T) {
 	}{
 		{three, "ylv2p", Position{0, 1}, 1, "aabcdef\nabcdef\nabcdef", "a", NormalMode},
 		{three, "ylv2P", Position{0, 1}, 1, "aabcdef\nabcdef\nabcdef", "a", NormalMode},
-		{three, "ylllv2p", Position{0, 3}, 3, "abaadef\nabcdef\nabcdef", "a", NormalMode}, // Vim: "c"
+		{three, "ylllv2p", Position{0, 3}, 3, "abaadef\nabcdef\nabcdef", "c", NormalMode},
 		{three, "ylllv2P", Position{0, 3}, 3, "abaadef\nabcdef\nabcdef", "a", NormalMode},
-		{three, "ylvl3p", Position{0, 2}, 2, "aaacdef\nabcdef\nabcdef", "a", NormalMode}, // Vim: "ab"
+		{three, "ylvl3p", Position{0, 2}, 2, "aaacdef\nabcdef\nabcdef", "ab", NormalMode},
 		{three, "ylvl3P", Position{0, 2}, 2, "aaacdef\nabcdef\nabcdef", "a", NormalMode},
-		{three, "ylvj2p", Position{0, 1}, 1, "aabcdef\nabcdef", "a", NormalMode},         // Vim: "abcdef\na"
-		{three, "yl$v2p", Position{0, 6}, 6, "abcdeaa\nabcdef\nabcdef", "a", NormalMode}, // Vim: "f"
+		{three, "ylvj2p", Position{0, 1}, 1, "aabcdef\nabcdef", "abcdef\na", NormalMode},
+		{three, "yl$v2p", Position{0, 6}, 6, "abcdeaa\nabcdef\nabcdef", "f", NormalMode},
 		{three, "ylGv2p", Position{2, 1}, 1, "abcdef\nabcdef\naabcdef", "a", NormalMode},
 		{three, "ylv2pu", Position{0, 0}, 0, "abcdef\nabcdef\nabcdef", "a", NormalMode},
 		{three, "ylv2pu<C-r>", Position{0, 0}, 0, "aabcdef\nabcdef\nabcdef", "a", NormalMode},
-		{three, "ylvl2pj.", Position{1, 1}, 1, "aacdef\nadef\nabcdef", "a", NormalMode}, // Vim: "bc"
+		{three, "ylvl2pj.", Position{1, 1}, 1, "aacdef\nadef\nabcdef", "bc", NormalMode},
 		{three, "ylv2p.", Position{0, 1}, 1, "abcdef\nabcdef\nabcdef", "a", NormalMode},
-		{three, "yyv2p", Position{1, 0}, 0, "\nabcdef\nabcdef\nbcdef\nabcdef\nabcdef", "abcdef\n", NormalMode}, // Vim: "a"
+		{three, "yyv2p", Position{1, 0}, 0, "\nabcdef\nabcdef\nbcdef\nabcdef\nabcdef", "a", NormalMode},
 		{three, "yyv2P", Position{1, 0}, 0, "\nabcdef\nabcdef\nbcdef\nabcdef\nabcdef", "abcdef\n", NormalMode},
-		{three, "yyvl2p", Position{1, 0}, 0, "\nabcdef\nabcdef\ncdef\nabcdef\nabcdef", "abcdef\n", NormalMode},       // Vim: "ab"
-		{three, "yyv2pu", Position{0, 0}, 0, "abcdef\nabcdef\nabcdef", "abcdef\n", NormalMode},                       // Vim: "a"
-		{three, "yyv2pu<C-r>", Position{0, 0}, 0, "\nabcdef\nabcdef\nbcdef\nabcdef\nabcdef", "abcdef\n", NormalMode}, // Vim: "a"
-		{three, "lvjyv2p", Position{0, 1}, 1, "abcdef\nabbcdef\nabcdef\nabcdef\nabcdef", "bcdef\nab", NormalMode},    // Vim: "b"
-		{three, "lvjyvl2p", Position{0, 1}, 1, "abcdef\nabbcdef\nabdef\nabcdef\nabcdef", "bcdef\nab", NormalMode},    // Vim: "bc"
-		{three, "lvjyv2pu", Position{0, 1}, 1, "abcdef\nabcdef\nabcdef", "bcdef\nab", NormalMode},                    // Vim: "b"
-		{three, "yev2p", Position{0, 11}, 11, "abcdefabcdefbcdef\nabcdef\nabcdef", "abcdef", NormalMode},             // Vim: "a"
+		{three, "yyvl2p", Position{1, 0}, 0, "\nabcdef\nabcdef\ncdef\nabcdef\nabcdef", "ab", NormalMode},
+		{three, "yyv2pu", Position{0, 0}, 0, "abcdef\nabcdef\nabcdef", "a", NormalMode},
+		{three, "yyv2pu<C-r>", Position{0, 0}, 0, "\nabcdef\nabcdef\nbcdef\nabcdef\nabcdef", "a", NormalMode},
+		{three, "lvjyv2p", Position{0, 1}, 1, "abcdef\nabbcdef\nabcdef\nabcdef\nabcdef", "b", NormalMode},
+		{three, "lvjyvl2p", Position{0, 1}, 1, "abcdef\nabbcdef\nabdef\nabcdef\nabcdef", "bc", NormalMode},
+		{three, "lvjyv2pu", Position{0, 1}, 1, "abcdef\nabcdef\nabcdef", "b", NormalMode},
+		{three, "yev2p", Position{0, 11}, 11, "abcdefabcdefbcdef\nabcdef\nabcdef", "a", NormalMode},
 		{three, "ylv10p", Position{0, 9}, 9, "aaaaaaaaaabcdef\nabcdef\nabcdef", "a", NormalMode},
 		{three, "ylv2pj", Position{1, 1}, 1, "aabcdef\nabcdef\nabcdef", "a", NormalMode},
-		{three, "ylV2p", Position{0, 0}, 0, "a\na\nabcdef\nabcdef", "a", NormalMode}, // Vim: "abcdef\n"
+		{three, "ylV2p", Position{0, 0}, 0, "a\na\nabcdef\nabcdef", "abcdef\n", NormalMode},
 		{three, "ylV2P", Position{0, 0}, 0, "a\na\nabcdef\nabcdef", "a", NormalMode},
 		{three, "yyV2p", Position{0, 0}, 0, "abcdef\nabcdef\nabcdef\nabcdef", "abcdef\n", NormalMode},
 		{three, "yyV2P", Position{0, 0}, 0, "abcdef\nabcdef\nabcdef\nabcdef", "abcdef\n", NormalMode},
-		{three, "lvjyV2p", Position{0, 0}, 0, "bcdef\nab\nbcdef\nab\nabcdef\nabcdef", "bcdef\nab", NormalMode}, // Vim: "abcdef\n"
-		{three, "ylVj2p", Position{0, 0}, 0, "a\na\nabcdef", "a", NormalMode},                                  // Vim: "abcdef\nabcdef\n"
-		{three, "ylGV2p", Position{2, 0}, 0, "abcdef\nabcdef\na\na", "a", NormalMode},                          // Vim: "abcdef\n"
-		{three, "ylVG2p", Position{0, 0}, 0, "a\na", "a", NormalMode},                                          // Vim: "abcdef\nabcdef\nabcdef\n"
-		{three, "yyVG2p", Position{0, 0}, 0, "abcdef\nabcdef", "abcdef\n", NormalMode},                         // Vim: "abcdef\nabcdef\nabcdef\n"
-		{three, "ylV2pu", Position{0, 0}, 0, "abcdef\nabcdef\nabcdef", "a", NormalMode},                        // Vim: "abcdef\n"
-		{three, "ylV2pu<C-r>", Position{0, 0}, 0, "a\na\nabcdef\nabcdef", "a", NormalMode},                     // Vim: "abcdef\n"
-		{three, "ylV2pj.", Position{1, 0}, 0, "a\nabcdef\nabcdef", "a", NormalMode},                            // Vim: "a\n"
-		{three, "ylV2pk.", Position{0, 0}, 0, "a\nabcdef\nabcdef", "a", NormalMode},                            // Vim: "a\n"
+		{three, "lvjyV2p", Position{0, 0}, 0, "bcdef\nab\nbcdef\nab\nabcdef\nabcdef", "abcdef\n", NormalMode},
+		{three, "ylVj2p", Position{0, 0}, 0, "a\na\nabcdef", "abcdef\nabcdef\n", NormalMode},
+		{three, "ylGV2p", Position{2, 0}, 0, "abcdef\nabcdef\na\na", "abcdef\n", NormalMode},
+		{three, "ylVG2p", Position{0, 0}, 0, "a\na", "abcdef\nabcdef\nabcdef\n", NormalMode},
+		{three, "yyVG2p", Position{0, 0}, 0, "abcdef\nabcdef", "abcdef\nabcdef\nabcdef\n", NormalMode},
+		{three, "ylV2pu", Position{0, 0}, 0, "abcdef\nabcdef\nabcdef", "abcdef\n", NormalMode},
+		{three, "ylV2pu<C-r>", Position{0, 0}, 0, "a\na\nabcdef\nabcdef", "abcdef\n", NormalMode},
+		{three, "ylV2pj.", Position{1, 0}, 0, "a\nabcdef\nabcdef", "a\n", NormalMode},
+		{three, "ylV2pk.", Position{0, 0}, 0, "a\nabcdef\nabcdef", "a\n", NormalMode},
 		{three, "yyjV3p", Position{1, 0}, 0, "abcdef\nabcdef\nabcdef\nabcdef\nabcdef", "abcdef\n", NormalMode},
-		{three, "ylV2pj", Position{1, 0}, 0, "a\na\nabcdef\nabcdef", "a", NormalMode},     // Vim: "abcdef\n"
-		{three, "ylllV2pu", Position{0, 0}, 0, "abcdef\nabcdef\nabcdef", "a", NormalMode}, // Vim: "abcdef\n"
+		{three, "ylV2pj", Position{1, 0}, 0, "a\na\nabcdef\nabcdef", "abcdef\n", NormalMode},
+		{three, "ylllV2pu", Position{0, 0}, 0, "abcdef\nabcdef\nabcdef", "abcdef\n", NormalMode},
 		{three, "yyV2Pu", Position{0, 0}, 0, "abcdef\nabcdef\nabcdef", "abcdef\n", NormalMode},
-		{four, "lvjyV2p", Position{0, 0}, 0, "bc\nde\nbc\nde\ndef\nghi\njkl", "bc\nde", NormalMode}, // Vim: "abc\n"
+		{four, "lvjyV2p", Position{0, 0}, 0, "bc\nde\nbc\nde\ndef\nghi\njkl", "abc\n", NormalMode},
 		{four, "lvjyV2P", Position{0, 0}, 0, "bc\nde\nbc\nde\ndef\nghi\njkl", "bc\nde", NormalMode},
-		{four, "lvjyGV2p", Position{3, 0}, 0, "abc\ndef\nghi\nbc\nde\nbc\nde", "bc\nde", NormalMode}, // Vim: "jkl\n"
-		{four, "lvjyVj2pu", Position{0, 0}, 0, "abc\ndef\nghi\njkl", "bc\nde", NormalMode},           // Vim: "abc\ndef\n"
-		{four, "ylV2p", Position{0, 0}, 0, "a\na\ndef\nghi\njkl", "a", NormalMode},                   // Vim: "abc\n"
+		{four, "lvjyGV2p", Position{3, 0}, 0, "abc\ndef\nghi\nbc\nde\nbc\nde", "jkl\n", NormalMode},
+		{four, "lvjyVj2pu", Position{0, 0}, 0, "abc\ndef\nghi\njkl", "abc\ndef\n", NormalMode},
+		{four, "ylV2p", Position{0, 0}, 0, "a\na\ndef\nghi\njkl", "abc\n", NormalMode},
 		{four, "yyV2p", Position{0, 0}, 0, "abc\nabc\ndef\nghi\njkl", "abc\n", NormalMode},
-		{one, "ylV2p", Position{0, 0}, 0, "a\na", "a", NormalMode}, // Vim: "abcdef\n"
+		{one, "ylV2p", Position{0, 0}, 0, "a\na", "abcdef\n", NormalMode},
 		{one, "yyV2p", Position{0, 0}, 0, "abcdef\nabcdef", "abcdef\n", NormalMode},
 		{one, "ylv2p", Position{0, 1}, 1, "aabcdef", "a", NormalMode},
-		{one, "yyv2p", Position{1, 0}, 0, "\nabcdef\nabcdef\nbcdef", "abcdef\n", NormalMode}, // Vim: "a"
-		{one, "yl$v2p", Position{0, 6}, 6, "abcdeaa", "a", NormalMode},                       // Vim: "f"
+		{one, "yyv2p", Position{1, 0}, 0, "\nabcdef\nabcdef\nbcdef", "a", NormalMode},
+		{one, "yl$v2p", Position{0, 6}, 6, "abcdeaa", "f", NormalMode},
 	}
 	for _, tt := range tests {
 		t.Run(tt.content+"/"+tt.keys, func(t *testing.T) {

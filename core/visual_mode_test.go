@@ -98,7 +98,8 @@ func TestVisualModeYank(t *testing.T) {
 	})
 
 	t.Run("y stays in visual mode when the copy fails", func(t *testing.T) {
-		e := newTestEditor("abcdef") // no clipboard
+		e := New(failWriteClipboard{})
+		e.SetContent([]byte("abcdef"))
 		keys(e, 'v', 'l')
 		assert.NotNil(t, e.HandleKey(KeyEvent{Rune: 'y'}))
 		assert.True(t, e.IsVisualMode())
@@ -186,10 +187,11 @@ func TestVisualYankEndsVisual(t *testing.T) {
 
 	t.Run("keys after y act in normal mode", func(t *testing.T) {
 		// What a mapping such as Q → vlyx types in one go: x deletes one
-		// character at the cursor, not the selection.
+		// character at the cursor, not the selection, and that character
+		// is what the register then holds.
 		e, cb := newTestEditorWithClipboard("abcdef")
 		typeKeys(t, e, "vlyx")
-		assert.Equal(t, "ab", cb.content)
+		assert.Equal(t, "a", cb.content)
 		assert.Equal(t, "bcdef", content(e))
 	})
 }
@@ -395,9 +397,8 @@ func TestVisualLineModeEnterExit(t *testing.T) {
 // one, going down as j does (the column j and k use is kept), as Vim does
 // when there was no earlier Visual operation. A count typed in visual mode
 // before V is dropped. Expected results are from Vim 9.2 (`-u NONE`). The
-// clipboard starts as "REG"; after d and p, Vim's unnamed register gets the
-// deleted or replaced text where goeditor's clipboard keeps what it held (the
-// registers gap); those rows give Vim's register in a comment.
+// clipboard starts as "REG"; after d and p it holds the deleted or replaced
+// text, as Vim's unnamed register does.
 func TestCountV(t *testing.T) {
 	const (
 		four  = "abc\ndef\nghi\njkl"
@@ -412,36 +413,36 @@ func TestCountV(t *testing.T) {
 		reg     string
 		mode    Mode
 	}{
-		{four, "yl2Vp", Position{0, 0}, 0, "a\nghi\njkl", "a", NormalMode}, // Vim: "abc\ndef\n"
+		{four, "yl2Vp", Position{0, 0}, 0, "a\nghi\njkl", "abc\ndef\n", NormalMode},
 		{four, "yl2VP", Position{0, 0}, 0, "a\nghi\njkl", "a", NormalMode},
-		{four, "yl2Vpu", Position{0, 0}, 0, "abc\ndef\nghi\njkl", "a", NormalMode}, // Vim: "abc\ndef\n"
-		{four, "2Vd", Position{0, 0}, 0, "ghi\njkl", "REG", NormalMode},            // Vim: "abc\ndef\n"
+		{four, "yl2Vpu", Position{0, 0}, 0, "abc\ndef\nghi\njkl", "abc\ndef\n", NormalMode},
+		{four, "2Vd", Position{0, 0}, 0, "ghi\njkl", "abc\ndef\n", NormalMode},
 		{four, "2Vy", Position{0, 0}, 0, "abc\ndef\nghi\njkl", "abc\ndef\n", NormalMode},
-		{four, "3Vd", Position{0, 0}, 0, "jkl", "REG", NormalMode},        // Vim: "abc\ndef\nghi\n"
-		{four, "j3Vd", Position{0, 0}, 0, "abc", "REG", NormalMode},       // Vim: "def\nghi\njkl\n"
-		{four, "jj3Vd", Position{1, 0}, 0, "abc\ndef", "REG", NormalMode}, // Vim: "ghi\njkl\n"
+		{four, "3Vd", Position{0, 0}, 0, "jkl", "abc\ndef\nghi\n", NormalMode},
+		{four, "j3Vd", Position{0, 0}, 0, "abc", "def\nghi\njkl\n", NormalMode},
+		{four, "jj3Vd", Position{1, 0}, 0, "abc\ndef", "ghi\njkl\n", NormalMode},
 		{four, "2Vj", Position{2, 0}, 0, "abc\ndef\nghi\njkl", "REG", VisualLineMode},
 		{four, "2Vk", Position{0, 0}, 0, "abc\ndef\nghi\njkl", "REG", VisualLineMode},
 		{four, "2Vo", Position{0, 0}, 0, "abc\ndef\nghi\njkl", "REG", VisualLineMode},
-		{four, "2Vd.", Position{0, 0}, 0, "", "REG", NormalMode},     // Vim: "ghi\njkl\n"
-		{four, "2Vdj.", Position{0, 0}, 0, "ghi", "REG", NormalMode}, // Vim: "jkl\n"
+		{four, "2Vd.", Position{0, 0}, 0, "", "ghi\njkl\n", NormalMode},
+		{four, "2Vdj.", Position{0, 0}, 0, "ghi", "jkl\n", NormalMode},
 		{four, "v2V", Position{0, 0}, 0, "abc\ndef\nghi\njkl", "REG", VisualLineMode},
 		{four, "V2V", Position{0, 0}, 0, "abc\ndef\nghi\njkl", "REG", NormalMode},
-		{four, "v2Vd", Position{0, 0}, 0, "def\nghi\njkl", "REG", NormalMode}, // Vim: "abc\n"
+		{four, "v2Vd", Position{0, 0}, 0, "def\nghi\njkl", "abc\n", NormalMode},
 		{four, "2V", Position{1, 0}, 0, "abc\ndef\nghi\njkl", "REG", VisualLineMode},
 		{four, "j2V<Esc>", Position{2, 0}, 0, "abc\ndef\nghi\njkl", "REG", NormalMode},
-		{four, "yl2V2p", Position{0, 0}, 0, "a\na\nghi\njkl", "a", NormalMode}, // Vim: "abc\ndef\n"
-		{four, "2Vjd", Position{0, 0}, 0, "jkl", "REG", NormalMode},            // Vim: "abc\ndef\nghi\n"
-		{four, "G2Vd", Position{2, 0}, 0, "abc\ndef\nghi", "REG", NormalMode},  // Vim: "jkl\n"
+		{four, "yl2V2p", Position{0, 0}, 0, "a\na\nghi\njkl", "abc\ndef\n", NormalMode},
+		{four, "2Vjd", Position{0, 0}, 0, "jkl", "abc\ndef\nghi\n", NormalMode},
+		{four, "G2Vd", Position{2, 0}, 0, "abc\ndef\nghi", "jkl\n", NormalMode},
 		{four, "G2V<Esc>", Position{3, 0}, 0, "abc\ndef\nghi\njkl", "REG", NormalMode},
-		{four, "Gl2Vd", Position{2, 0}, 0, "abc\ndef\nghi", "REG", NormalMode}, // Vim: "jkl\n"
+		{four, "Gl2Vd", Position{2, 0}, 0, "abc\ndef\nghi", "jkl\n", NormalMode},
 		{four, "ll2V<Esc>", Position{1, 2}, 2, "abc\ndef\nghi\njkl", "REG", NormalMode},
 		{four, "ll2Vy", Position{0, 0}, 0, "abc\ndef\nghi\njkl", "abc\ndef\n", NormalMode},
-		{four, "5Vd", Position{0, 0}, 0, "", "REG", NormalMode},               // Vim: "abc\ndef\nghi\njkl\n"
-		{four, "G5Vd", Position{2, 0}, 0, "abc\ndef\nghi", "REG", NormalMode}, // Vim: "jkl\n"
-		{four, "2Vd.u", Position{0, 0}, 0, "ghi\njkl", "REG", NormalMode},     // Vim: "ghi\njkl\n"
+		{four, "5Vd", Position{0, 0}, 0, "", "abc\ndef\nghi\njkl\n", NormalMode},
+		{four, "G5Vd", Position{2, 0}, 0, "abc\ndef\nghi", "jkl\n", NormalMode},
+		{four, "2Vd.u", Position{0, 0}, 0, "ghi\njkl", "ghi\njkl\n", NormalMode},
 		{four, "l2V<Esc>j", Position{2, 1}, 1, "abc\ndef\nghi\njkl", "REG", NormalMode},
-		{four, "ll3Vd", Position{0, 0}, 0, "jkl", "REG", NormalMode}, // Vim: "abc\ndef\nghi\n"
+		{four, "ll3Vd", Position{0, 0}, 0, "jkl", "abc\ndef\nghi\n", NormalMode},
 		{short, "ll2V<Esc>", Position{1, 0}, 0, "abc\nd\nefg", "REG", NormalMode},
 		{short, "ll2V<Esc>j", Position{2, 0}, 0, "abc\nd\nefg", "REG", NormalMode},
 		{short, "ll3V<Esc>", Position{2, 2}, 2, "abc\nd\nefg", "REG", NormalMode},

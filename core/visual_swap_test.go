@@ -41,8 +41,6 @@ type swapCase struct {
 // a line break), and j and k go back to the column the cursor lands on. The
 // operators after it act on the same selection from its other end: linewise
 // y, u, U and ~ leave the cursor where it is when it is above the anchor.
-// d and c don't write the clipboard in goeditor yet, so those rows don't
-// check it. Left out because of another bug: the register after visual p.
 // o after switching between v and V is in TestVisualSwitchKeepsAnchor.
 func TestVisualSwapEnds(t *testing.T) {
 	tests := []swapCase{

@@ -12,7 +12,7 @@ A feature-rich, Vim-inspired text editor library for Go, built on [Bubble Tea](h
 - **Undo/Redo**: Navigate through your editing history, including Vim's line-wise `U`
 - **Key mapping**: Vim-compatible `:map` family plus a Go API for remapping any key
 - **Search functionality**: Find text within your document
-- **Clipboard integration**: Copy, cut, and paste with system clipboard support
+- **Clipboard integration**: Yank, delete and put through the system clipboard, with Vim's register rules (see [Clipboard and registers](#clipboard-and-registers))
 - **Line wrapping**: Automatic word-wrap for long lines
 - **Custom Themes**: Customizable color schemes and styles with [Lip Gloss](https://github.com/charmbracelet/lipgloss)
 - **Line numbers**: Optional absolute or relative line numbering
@@ -127,6 +127,25 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 ```
 
+### Clipboard and registers
+
+The clipboard is the unnamed register, as with Vim's `clipboard=unnamedplus`: every yank, delete and change (`yy`, `dd`, `x`, `cw`, visual `d`, …) writes it, and `p` / `P` read it, so text copied in another app comes back with the next `p`. There is no `"x` prefix for other registers yet.
+
+```go
+// Default: the system clipboard, through github.com/atotto/clipboard
+m := goeditor.New(80, 24)
+
+// Another clipboard, such as an OSC 52 one for SSH sessions
+m = goeditor.New(80, 24, goeditor.WithClipboard(osc52Clipboard))
+
+// No clipboard: the system clipboard is left alone and the registers stay in
+// the editor; p puts the last yank or delete, as Vim does with an empty
+// 'clipboard'
+m = goeditor.New(80, 24, goeditor.WithClipboard(nil))
+```
+
+Text the editor wrote to the clipboard keeps its type when it is read back, so `v$y` stays charwise; other text is put as whole lines when it ends in a line break. When the clipboard can't be written, a yank returns the error from the key, with ID `core.ErrFailedToYankId` (`core.ErrCopyFailedId` for visual `y`). A delete or change still happens; the error comes as an `ErrorMsg` (core: an `ErrorSignal`) with ID `core.ErrFailedToYankId`. With no clipboard, `p` before anything was yanked or deleted fails with ID `core.ErrFailedToPasteId` and an error that matches `core.ErrNothingInRegister` (Vim's E353).
+
 ## Vim Keybindings
 
 ### Normal Mode
@@ -144,7 +163,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 - **Undo/Redo**: `u` (undo), `Ctrl+R` (redo), `U` (undo all recent changes on the last-changed line)
 - **Repeat**: `.` repeats the last change, including the text typed in its insert (a cursor key in insert mode starts a new change, as in Vim); a count replaces the change's count (`3.`). A change made from visual mode repeats on the same amount of text from the cursor. Changes made through command-line or search mode are not repeated yet
 - **Insert counts**: `3ix<Esc>`, and likewise `a`, `I`, `A`, `o`, `O`, insert the text three times. A count that would add more than 10 million characters is refused with `ErrTextTooLong`, since a key handler can't be interrupted the way Vim's Ctrl-C stops a long insert
-- **Copy/Paste**: `y` (yank), `p` / `P` (paste)
+- **Copy/Paste**: `y` (yank), `p` / `P` (put) (see [Clipboard and registers](#clipboard-and-registers))
 - **Open**: `gx` sends an `OpenMsg` with the URL or file name under the cursor, picked as Vim does (see [Handling Editor Events](#handling-editor-events))
 
 ### Insert Mode
@@ -163,6 +182,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 - Select text character by character
 - `d` or `x` to delete selection
 - `y` to copy selection
+- `p` to replace the selection with the register, which then holds the replaced text; `P` does the same and keeps the register as it was
 - `o` or `O` to move to the other end of the selection
 - `gx` to open the selected text
 - `Esc` to cancel selection
@@ -440,7 +460,7 @@ type clipboardImpl struct{}
 func (c *clipboardImpl) Write(text string) error { ... }
 func (c *clipboardImpl) Read() (string, error)   { ... }
 
-ed := core.New(&clipboardImpl{})
+ed := core.New(&clipboardImpl{}) // or core.New(nil) to keep the registers in the editor
 ed.SetContent([]byte("Hello, World!"))
 ed.HandleKey(core.KeyEvent{Rune: 'i'})
 

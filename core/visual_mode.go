@@ -1,6 +1,9 @@
 package core
 
-import "fmt"
+import (
+	"fmt"
+	"unicode/utf8"
+)
 
 type visualMode struct {
 	startPos        Position        // Where visual selection started
@@ -295,13 +298,12 @@ func (m *visualMode) handleAction(editor Editor, buffer Buffer, key KeyEvent, co
 		if !state.WithInsertMode {
 			return true, nil
 		}
-		if key.Rune == 'x' {
-			_ = cutText(editor, textIn(buffer, m.startPos, cursor.Position, registerCharwise))
-		}
+
 		var finalPos Position
 		var contentDeleted string
 		contentDeleted, finalPos, err = deleteVisualSelection(editor, buffer, m.startPos, cursor.Position)
 		if err == nil {
+			deleteText(editor, charwise(contentDeleted))
 			cursor.Position = finalPos
 			buffer.SetCursor(cursor)
 			editor.SetNormalMode()
@@ -332,33 +334,48 @@ func (m *visualMode) handleAction(editor Editor, buffer Buffer, key KeyEvent, co
 		return true, err
 
 	case 'p', 'P':
+		// The register is read before the selection is deleted: p stores
+		// the deleted text by the delete rules (so "" and the clipboard get
+		// it and "0 keeps the yank), P stores nothing (Vim 9's v_P). With
+		// nothing to put, the selection is still deleted, as in Vim.
 		if !state.WithInsertMode {
 			return true, nil
 		}
-		if tooLong := checkPutCount(editor, count, false); tooLong != nil {
+
+		r, readErr := readPutRegister(editor)
+		if tooLong := repeatLimit(utf8.RuneCountInString(r.text), count); tooLong != nil {
 			return true, tooLong // nothing changes; the selection stays
 		}
+
 		repeatAsDelete(editor)
+
+		var deleted string
 		var finalPos Position
-		_, finalPos, err = deleteVisualSelection(editor, buffer, m.startPos, cursor.Position)
-		if err == nil {
-			// Normal mode first: entering it pulls the cursor onto the last
-			// char, but the paste goes where the selection was, which can be
-			// after the end of the line.
-			editor.SetNormalMode()
-			cursor.Position = finalPos
-			buffer.SetCursor(cursor)
+		deleted, finalPos, err = deleteVisualSelection(editor, buffer, m.startPos, cursor.Position)
+		if err != nil {
+			editor.ResetPendingCount()
+			return true, err // nothing is put into a selection that is still there
 		}
-		content, pasteErr := pasteSplit(editor, count)
-		if pasteErr != nil {
-			err = &EditorError{
-				id:  ErrFailedToPasteId,
-				err: pasteErr,
-			}
-		} else {
+		if key.Rune == 'p' {
+			deleteText(editor, charwise(deleted))
+		}
+		// Normal mode first: entering it pulls the cursor onto the last
+		// char, but the paste goes where the selection was, which can be
+		// after the end of the line.
+		editor.SetNormalMode()
+		cursor.Position = finalPos
+		buffer.SetCursor(cursor)
+
+		err = readErr
+		var content string
+		if err == nil {
+			content, err = putRegister(editor, r, putSplit, count)
+		}
+		if err == nil {
 			// The paste puts the cursor where Vim does.
 			editor.DispatchSignal(PasteSignal{content: content})
 		}
+
 		endVisualOperator(buffer)
 		editor.ResetPendingCount()
 		return true, err
@@ -367,10 +384,12 @@ func (m *visualMode) handleAction(editor Editor, buffer Buffer, key KeyEvent, co
 		if !state.WithInsertMode {
 			return true, nil
 		}
-		_ = cutText(editor, textIn(buffer, m.startPos, cursor.Position, registerCharwise))
+
 		var finalPos Position
-		_, finalPos, err = deleteVisualSelection(editor, buffer, m.startPos, cursor.Position)
+		var deleted string
+		deleted, finalPos, err = deleteVisualSelection(editor, buffer, m.startPos, cursor.Position)
 		if err == nil {
+			deleteText(editor, charwise(deleted))
 			cursor.Position = finalPos
 			buffer.SetCursor(cursor)
 			editor.SetInsertMode()
@@ -457,16 +476,30 @@ func (m *visualMode) handleMovement(editor Editor, buffer Buffer, key KeyEvent, 
 	return nil
 }
 
-// pasteSplit pastes count copies of the clipboard where a deleted charwise
-// selection was: lines go in between the halves of the line split there, not
-// joined into it. An Editor that isn't the core one pastes one copy.
-func pasteSplit(editor Editor, count int) (string, error) {
+// readPutRegister returns what visual p and P put, read before they delete
+// the selection. An Editor that isn't the core one is read by putRegister.
+func readPutRegister(editor Editor) (register, *EditorError) {
 	if p, ok := editor.(paster); ok {
-		content, err := p.pasteSplit(count)
-		if err != nil {
-			return "", err.err
-		}
-		return content, nil
+		return p.readPut()
 	}
-	return editor.PasteBefore()
+
+	return register{}, nil
+}
+
+// putRegister puts count copies of r at place, as p and P do, and returns
+// the text put. An Editor that isn't the core one puts one copy of its own
+// register with PasteBefore (PasteAfter for putAfter) instead.
+func putRegister(editor Editor, r register, place putPlace, count int) (string, *EditorError) {
+	if p, ok := editor.(paster); ok {
+		return r.text, p.put(r, place, count)
+	}
+	paste := editor.PasteBefore
+	if place == putAfter {
+		paste = editor.PasteAfter
+	}
+	content, err := paste()
+	if err != nil {
+		return "", &EditorError{id: ErrFailedToPasteId, err: err}
+	}
+	return content, nil
 }

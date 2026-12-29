@@ -1,32 +1,14 @@
 package core
 
-import (
-	"errors"
-	"fmt"
-	"slices"
-)
-
-// readClipboard returns the clipboard's content, or an error if there is no
-// clipboard or it can't be read.
-func (e *editor) readClipboard() (string, error) {
-	if e.clipboard == nil {
-		return "", errors.New("clipboard handler not set")
-	}
-	content, err := e.clipboard.Read()
-	if err != nil {
-		return "", fmt.Errorf("failed to read clipboard: %w", err)
-	}
-	return content, nil
-}
+import "slices"
 
 // paster is implemented by the editor so that p and P can take a count, and
-// visual p can paste text as lines or split a line for them, without it being
-// part of the public Editor interface.
+// visual p and P can read the register before they delete the selection,
+// without it being part of the public Editor interface.
 type paster interface {
 	paste(before bool, count int) (string, *EditorError)
-	pasteLines(before bool, count int) (string, *EditorError)
-	pasteSplit(count int) (string, *EditorError)
-	putTooLong(count int, lines bool) *EditorError
+	readPut() (register, *EditorError)
+	put(r register, place putPlace, count int) *EditorError
 }
 
 func (e *editor) PasteAfter() (string, error) {
@@ -45,22 +27,33 @@ func (e *editor) PasteBefore() (string, error) {
 	return content, nil
 }
 
-// paste puts count copies of the clipboard after the cursor, or before it,
-// with one edit, and returns the clipboard's content. Content ending in a
-// newline is linewise (all line-wise yanks, yy and Vy, append one): it goes
-// below the cursor line, or above it, whatever the column. Otherwise it goes
-// after the cursor char, or at the cursor. The cursor goes where Vim's p puts
-// it: the first non-blank of the first pasted line for a linewise paste, the
-// last pasted char for text within a line, and the first pasted char for text
-// spanning lines. A count over maxRepeatedInsert runes in all fails with
-// ErrTextTooLong and pastes nothing; a single copy has no limit, as a single
-// insert has none.
+// paste puts count copies of the unnamed register (the clipboard, when
+// there is one) after the cursor, or before it, with one edit, and returns
+// its text. Linewise text goes below the cursor line, or above it, whatever
+// the column. Otherwise it goes after the cursor char, or at the cursor. The
+// cursor goes where Vim's p puts it: the first non-blank of the first pasted
+// line for a linewise paste, the last pasted char for text within a line,
+// and the first pasted char for text spanning lines. A count over
+// maxRepeatedInsert runes in all fails with ErrTextTooLong and pastes
+// nothing; a single copy has no limit, as a single insert has none.
 func (e *editor) paste(before bool, count int) (string, *EditorError) {
-	content, err := e.readClipboard()
+	r, err := e.readPut()
 	if err != nil {
-		return "", &EditorError{id: ErrFailedToPasteId, err: err}
+		return "", err
 	}
-	return content, e.put([]rune(content), placeFor(before), count)
+
+	return r.text, e.put(r, placeFor(before), count)
+}
+
+// readPut returns the register p and P put (readRegister), or
+// ErrFailedToPaste.
+func (e *editor) readPut() (register, *EditorError) {
+	r, err := e.readRegister()
+	if err != nil {
+		return register{}, &EditorError{id: ErrFailedToPasteId, err: err}
+	}
+
+	return r, nil
 }
 
 // putPlace is where put puts linewise text: below the cursor line, above it,
@@ -80,57 +73,43 @@ func placeFor(before bool) putPlace {
 	return putAfter
 }
 
-// pasteLines is paste for p and P over a linewise selection: text within a
-// line, or spanning lines, goes in as whole lines of its own, as Vim puts a
-// charwise register with PUT_LINE. Linewise content is pasted as it is.
-func (e *editor) pasteLines(before bool, count int) (string, *EditorError) {
-	content, err := e.readClipboard()
-	if err != nil {
-		return "", &EditorError{id: ErrFailedToPasteId, err: err}
+// asLines returns r as p and P over a linewise selection put it: a charwise
+// register goes in as whole lines of its own, as Vim puts it with PUT_LINE,
+// so its text gets a line break at the end (a v$y register ending in one
+// gives an empty line more). A linewise register is returned as it is.
+func asLines(r register) register {
+	if r.typ == registerCharwise && r.text != "" {
+		r = register{text: r.text + "\n", typ: registerLinewise}
 	}
-	return content, e.put(asLines([]rune(content)), placeFor(before), count)
+
+	return r
 }
 
-// asLines returns text as pasteLines puts it: ending in a line break, which
-// text within a line or spanning lines doesn't have. Linewise text is
-// returned as it is.
-func asLines(text []rune) []rune {
-	if len(text) > 0 && text[len(text)-1] != '\n' {
-		text = append(text, '\n')
-	}
-	return text
-}
-
-// pasteSplit is paste for p and P over a charwise selection, with the cursor
-// where the deleted selection began, which can be past the end of the line.
-// Linewise content splits the line there and goes in between the halves, as
-// Vim puts it with PUT_LINE_SPLIT; other text goes in at the cursor.
-func (e *editor) pasteSplit(count int) (string, *EditorError) {
-	content, err := e.readClipboard()
-	if err != nil {
-		return "", &EditorError{id: ErrFailedToPasteId, err: err}
-	}
-	return content, e.put([]rune(content), putSplit, count)
-}
-
-// put inserts count copies of text as paste describes, linewise text at
-// place. Other text goes after the cursor char with putAfter, and at the
-// cursor otherwise.
-func (e *editor) put(text []rune, place putPlace, count int) *EditorError {
+// put inserts count copies of r as paste describes, linewise text at place:
+// with putSplit it splits the line at the cursor and goes in between the
+// halves, as Vim puts it with PUT_LINE_SPLIT over a charwise selection that
+// was deleted (the cursor can be past the end of the line there). Charwise
+// text goes after the cursor char with putAfter, and at the cursor
+// otherwise.
+func (e *editor) put(r register, place putPlace, count int) *EditorError {
+	text := []rune(r.text)
 	if len(text) == 0 {
 		return nil
 	}
+
+	linewise := r.typ == registerLinewise
 	count = max(count, 1)
 	if err := repeatLimit(len(text), count); err != nil {
 		return err
 	}
+
 	all := slices.Repeat(text, count)
 
 	cursor := e.buffer.GetCursor()
 	row := cursor.Position.Row
 	lineLen := e.buffer.LineRuneCount(row)
 
-	if all[len(all)-1] == '\n' {
+	if linewise {
 		at := 0
 		switch place {
 		case putAfter:
@@ -187,36 +166,8 @@ func repeatLimit(size, count int) *EditorError {
 	return nil
 }
 
-// putTooLong returns the error put would return for count copies of the
-// clipboard, as pasteLines puts them when lines is set and as pasteSplit
-// does otherwise, so visual p and P can fail before deleting the selection.
-// A clipboard that can't be read is left for the paste to report.
-func (e *editor) putTooLong(count int, lines bool) *EditorError {
-	if count <= 1 {
-		return nil
-	}
-	content, err := e.readClipboard()
-	if err != nil {
-		return nil
-	}
-	text := []rune(content)
-	if lines {
-		text = asLines(text)
-	}
-	return repeatLimit(len(text), count)
-}
-
-// checkPutCount returns the paster's putTooLong error for an Editor that has
-// one; any other pastes one copy, which has no limit.
-func checkPutCount(editor Editor, count int, lines bool) *EditorError {
-	if p, ok := editor.(paster); ok {
-		return p.putTooLong(count, lines)
-	}
-	return nil
-}
-
-// yankNothing empties the clipboard, as Vim's yank over an empty range
-// (y0 in column 0) empties the register.
+// yankNothing yanks an empty register, as Vim's yank over an empty range
+// (y0 in column 0) does.
 func (e *editor) yankNothing() error {
-	return e.storeText(register{}, false)
+	return e.storeYanked(register{})
 }

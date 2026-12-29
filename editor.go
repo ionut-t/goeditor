@@ -510,10 +510,13 @@ func WithDarkBackground(isDark bool) Option {
 	}
 }
 
-// WithClipboard sets a custom clipboard implementation on the editor.
-// By default the system clipboard is used via github.com/atotto/clipboard.
-// Use this to supply an OSC 52 implementation for headless/SSH environments.
-// A nil cb disables the clipboard: yank and paste return an error.
+// WithClipboard sets the clipboard the editor uses as its unnamed register,
+// as Vim's clipboard=unnamedplus does: every yank, delete and change writes
+// it, and p and P read it. By default the system clipboard is used via
+// github.com/atotto/clipboard. Use this to supply an OSC 52 implementation
+// for headless/SSH environments. A nil cb leaves the system clipboard alone:
+// the editor keeps its registers itself, and p and P put the last yank or
+// delete.
 func WithClipboard(cb core.Clipboard) Option {
 	return func(c *modelConfig) {
 		c.clipboard = cb

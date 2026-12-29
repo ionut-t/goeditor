@@ -145,18 +145,20 @@ func visualReplaceChar(key KeyEvent) (rune, bool) {
 	return 0, false
 }
 
-// changeLineRange is the linewise change (cc, S, cj, cG, Vc): it empties the
-// lines [startRow, endRow] down to a single empty line, as Vim does, and
-// starts insert mode on it.
+// changeLineRange is the linewise change (cc, S, cj, cG, Vc): it stores the
+// lines [startRow, endRow] as a linewise delete, empties them down to a
+// single empty line, as Vim does, and starts insert mode on it.
 func changeLineRange(editor Editor, buffer Buffer, startRow, endRow int) *EditorError {
 	if startRow < 0 || endRow >= buffer.LineCount() || startRow > endRow {
 		return &EditorError{id: ErrInvalidPositionId, err: errors.New("invalid line range for change")}
 	}
 
+	deleted := linesIn(buffer, startRow, endRow)
 	end := Position{Row: endRow, Col: buffer.LineRuneCount(endRow)}
 	if err := deleteRange(buffer, Position{Row: startRow, Col: 0}, end); err != nil {
 		return err
 	}
+	deleteText(editor, deleted)
 
 	cursor := buffer.GetCursor()
 	cursor.Position = Position{Row: startRow, Col: 0}
