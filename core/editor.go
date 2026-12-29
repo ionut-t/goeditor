@@ -464,6 +464,7 @@ func (e *editor) SetBuffer(buffer Buffer) {
 		buffer = rb.Buffer
 	}
 	e.buffer = &recordingBuffer{Buffer: buffer, e: e}
+	e.keepAnchorInText()
 	e.changedTick++
 	e.bufferGen++                                         // Pending writes no longer mark it saved
 	e.appendTail = nil                                    // A held partial line belonged to the old text,
