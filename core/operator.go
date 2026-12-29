@@ -46,9 +46,11 @@ func applyOperatorToRange(editor Editor, buffer Buffer, op operator, start, end 
 
 	switch op {
 	case opDelete, opChange:
+		deleted := charwise(rangeText(buffer, start, end))
 		if err := deleteRange(buffer, start, end); err != nil {
 			return err
 		}
+		deleteText(editor, deleted)
 		cursor.Position = start
 		if op == opDelete {
 			// A delete up to the end of the line leaves start past it.
@@ -109,7 +111,9 @@ func applyOperatorToEmptyRange(editor Editor, op operator) *EditorError {
 		if !ok {
 			return nil
 		}
-		setYankHighlight(editor, Range{}) // also if the yank fails, as other yanks do
+
+		setYankHighlight(editor, Range{})
+
 		if err := o.yankNothing(); err != nil {
 			return &EditorError{id: ErrFailedToYankId, err: err}
 		}
@@ -372,7 +376,7 @@ func rangeText(buffer Buffer, start, end Position) string {
 func applyOperatorToLineRange(editor Editor, buffer Buffer, op operator, startRow, endRow int) *EditorError {
 	switch op {
 	case opDelete:
-		deletedContent, err := deleteLineRange(editor, buffer, startRow, endRow)
+		deletedContent, err := cutLines(editor, buffer, startRow, endRow)
 		editor.DispatchSignal(DeleteSignal{content: deletedContent})
 		return err
 

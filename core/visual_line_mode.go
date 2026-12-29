@@ -1,7 +1,12 @@
 // editor/visual_line_mode.go
 package core
 
-import "fmt"
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"unicode/utf8"
+)
 
 type visualLineMode struct {
 	startPos        Position        // Only the Row is relevant for selection extent
@@ -182,23 +187,18 @@ func (m *visualLineMode) handleAction(editor Editor, buffer Buffer, key KeyEvent
 		if !state.WithInsertMode {
 			return true, nil
 		}
-		if key.Rune == 'x' {
-			_ = cutText(editor, textIn(buffer, m.startPos, cursor.Position, registerLinewise))
-		}
 		startRow, endRow := m.selectionRows(cursor.Position.Row)
 		markChangeStart(editor, m.changeStart(cursor.Position))
 		initialCursor := buffer.GetCursor()
 		initialCursor.Position.Row = startRow
 		buffer.SetCursor(initialCursor)
-		contentDeleted, delErr := deleteLineRange(editor, buffer, startRow, endRow)
+		contentDeleted, delErr := cutLines(editor, buffer, startRow, endRow)
 		if delErr == nil {
 			editor.SetNormalMode()
 			endVisualOperator(buffer)
 			editor.DispatchSignal(DeleteSignal{content: contentDeleted})
-		} else {
-			err = delErr
 		}
-		return true, err
+		return true, delErr
 
 	case 'y': // Yank selected lines
 		if copyErr := yankText(editor, textIn(buffer, m.startPos, cursor.Position, registerLinewise)); copyErr != nil {
@@ -223,10 +223,20 @@ func (m *visualLineMode) handleAction(editor Editor, buffer Buffer, key KeyEvent
 		return true, err
 
 	case 'p', 'P':
+		// As in visual mode: the register is read first, p stores the
+		// deleted lines and P stores nothing, with nothing to put the lines
+		// are still deleted, and a clipboard that can't be read changes
+		// nothing.
 		if !state.WithInsertMode {
 			return true, nil
 		}
-		if tooLong := checkPutCount(editor, count, true); tooLong != nil {
+		r, readErr := readPutRegister(editor)
+		if readErr != nil && !errors.Is(readErr, ErrNothingInRegister) {
+			return true, readErr
+		}
+		pasted := r.text // as read: asLines can add a line break
+		r = asLines(r)
+		if tooLong := repeatLimit(utf8.RuneCountInString(r.text), count); tooLong != nil {
 			return true, tooLong // nothing changes; the selection stays
 		}
 		repeatAsDelete(editor)
@@ -236,18 +246,26 @@ func (m *visualLineMode) handleAction(editor Editor, buffer Buffer, key KeyEvent
 		initialCursor := buffer.GetCursor()
 		initialCursor.Position.Row = startRow
 		buffer.SetCursor(initialCursor)
-		_, err = deleteLineRange(editor, buffer, startRow, endRow)
-		if err == nil {
-			editor.SetNormalMode()
+		var deleted string
+		deleted, err = deleteLineRange(editor, buffer, startRow, endRow)
+		if err != nil {
+			editor.ResetPendingCount()
+			return true, err // nothing is put over lines that may still be there
 		}
+		if key.Rune == 'p' {
+			deleteText(editor, register{text: deleted, typ: registerLinewise})
+		}
+		editor.SetNormalMode()
 		afterDelete := buffer.GetCursor()
-		var pastedContent string
-		var pasteErr error
-		if startRow < buffer.LineCount() {
-			// Lines still exist at startRow — insert clipboard before that line so
-			// the pasted content lands exactly where the selection was.
-			pastedContent, pasteErr = pasteLines(editor, true, count)
-			if pasteErr == nil && wholeBuffer && err == nil {
+		pasteErr := readErr
+		if pasteErr == nil && startRow < buffer.LineCount() {
+			// Lines still exist at startRow — insert the register before
+			// that line so the pasted content lands exactly where the
+			// selection was.
+			var other string
+			other, pasteErr = putRegister(editor, r, putBefore, count)
+			pasted = cmp.Or(pasted, other) // an Editor that isn't the core one reads its own
+			if pasteErr == nil && wholeBuffer {
 				err = removeEmptyLastLine(buffer)
 			}
 			if pasteErr == nil {
@@ -256,24 +274,23 @@ func (m *visualLineMode) handleAction(editor Editor, buffer Buffer, key KeyEvent
 				cur.MoveToFirstNonBlank(buffer)
 				buffer.SetCursor(cur)
 			}
-		} else {
+		} else if pasteErr == nil {
 			// The selection included the last line(s); append below the new last line.
 			cur := buffer.GetCursor()
 			cur.Position.Row = buffer.LineCount() - 1
 			cur.Position.Col = 0
 			buffer.SetCursor(cur)
-			pastedContent, pasteErr = pasteLines(editor, false, count)
+			var other string
+			other, pasteErr = putRegister(editor, r, putAfter, count)
+			pasted = cmp.Or(pasted, other)
 		}
 		if pasteErr != nil {
 			// The selection stays deleted; the cursor stays where the
 			// deletion left it, not where the paste would have gone.
 			buffer.SetCursor(afterDelete)
-			err = &EditorError{
-				id:  ErrFailedToPasteId,
-				err: pasteErr,
-			}
+			err = pasteErr
 		} else {
-			editor.DispatchSignal(PasteSignal{content: pastedContent})
+			editor.DispatchSignal(PasteSignal{content: pasted})
 		}
 		endVisualOperator(buffer)
 		editor.ResetPendingCount()
@@ -283,7 +300,6 @@ func (m *visualLineMode) handleAction(editor Editor, buffer Buffer, key KeyEvent
 		if !state.WithInsertMode {
 			return true, nil
 		}
-		_ = cutText(editor, textIn(buffer, m.startPos, cursor.Position, registerLinewise))
 		startRow, endRow := m.selectionRows(cursor.Position.Row)
 		markChangeStart(editor, m.changeStart(cursor.Position))
 		err = changeLineRange(editor, buffer, startRow, endRow)
@@ -431,21 +447,4 @@ func removeEmptyLastLine(buffer Buffer) *EditorError {
 		return buffer.DeleteRunesAt(last-1, buffer.LineRuneCount(last-1), 1)
 	}
 	return nil
-}
-
-// pasteLines pastes count copies of the clipboard over a deleted line
-// selection: text within a line goes in as a line of its own, not joined onto
-// the next one. An Editor that isn't the core one pastes one copy.
-func pasteLines(editor Editor, before bool, count int) (string, error) {
-	if p, ok := editor.(paster); ok {
-		content, err := p.pasteLines(before, count)
-		if err != nil {
-			return "", err.err
-		}
-		return content, nil
-	}
-	if before {
-		return editor.PasteBefore()
-	}
-	return editor.PasteAfter()
 }

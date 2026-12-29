@@ -1193,8 +1193,7 @@ func TestJoinLines(t *testing.T) {
 // TestDeleteCharBeforeCount checks [count]X against Vim 9.2: it deletes the
 // count characters before the cursor (X is dh), fewer when the line start is
 // nearer, and leaves the cursor where the deleted text began. At column 0 it
-// fails, and . still repeats it with its count. X doesn't write the clipboard
-// in goeditor yet, so the rows don't check it.
+// fails, and . still repeats it with its count.
 func TestDeleteCharBeforeCount(t *testing.T) {
 	const (
 		hello = "hello world\nabcdefghijklmnop"

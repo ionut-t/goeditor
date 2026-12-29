@@ -8,8 +8,8 @@ import (
 
 // emptyRangeCase is a key sequence and what Vim 9.2 leaves after it. The
 // clipboard starts as emptyRangeReg, so reg shows whether the keys wrote to it.
-// Normal-mode deletes don't write the clipboard yet, so a case that deletes
-// text has reg anyReg, which skips the check.
+// A case that deletes text mostly has reg anyReg, which skips the check;
+// register_test.go covers what deletes write.
 type emptyRangeCase struct {
 	name    string
 	content string

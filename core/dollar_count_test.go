@@ -20,8 +20,7 @@ const (
 // break; a count on the operator multiplies the one on $. A delete from the
 // indent over several lines deletes the lines (Vim's op_delete); c and y
 // stay charwise. On the last line a count above 1 fails as $ does: nothing
-// changes, and j and k then go to the end of every line. d and c don't write
-// the clipboard in goeditor yet, so those rows don't check it.
+// changes, and j and k then go to the end of every line.
 func TestOperatorCountOnDollar(t *testing.T) {
 	tests := []struct {
 		name    string

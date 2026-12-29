@@ -854,7 +854,9 @@ func (m *normalMode) dispatchOperatorMotion(editor Editor, buffer Buffer, key Ke
 		// A { or } that fails runs nothing, but unlike other failed motions
 		// it still sets the column (Vim's nv_findpar), so keepColumn stays
 		// false. A } that ends on the last character of the buffer includes it.
+		// As after %, a delete writes "1 even within one line.
 		if end, inclusive, ok := findParagraph(buffer, cursor.Position.Row, count, key.Rune == '}'); ok {
+			defer useRegisterOne(editor)()
 			if inclusive {
 				end = afterChar(buffer, end)
 			}
@@ -887,6 +889,7 @@ func (m *normalMode) dispatchOperatorMotion(editor Editor, buffer Buffer, key Ke
 
 	case '%': // d%, y%, c% — through the matching bracket (inclusive both ends)
 		if target, ok := findMatchingBracket(buffer, cursor.Position); ok {
+			defer useRegisterOne(editor)() // a delete writes "1 even within one line
 			start, end := NormalizeSelection(cursor.Position, target)
 			err = applyOperatorToRange(editor, buffer, op, start, afterChar(buffer, end))
 		} else {
@@ -1147,8 +1150,13 @@ func (m *normalMode) handleBaseKey(editor Editor, buffer Buffer, key KeyEvent) *
 	case key.Rune == 'x': // Delete character under cursor
 		lineLen := buffer.LineRuneCount(cursor.Position.Row)
 		if cursor.Position.Col < lineLen { // Only delete if cursor is on a char
-			endCol, _ := charsForward(buffer.GetLineRunes(cursor.Position.Row), cursor.Position.Col, count)
+			line := buffer.GetLineRunes(cursor.Position.Row)
+			endCol, _ := charsForward(line, cursor.Position.Col, count)
+			deleted := charwise(string(line[cursor.Position.Col:endCol]))
 			err = buffer.DeleteRunesAt(cursor.Position.Row, cursor.Position.Col, endCol-cursor.Position.Col)
+			if err == nil {
+				deleteText(editor, deleted)
+			}
 
 			// Ensure cursor doesn't go past end of line after deletion
 			cursor = buffer.GetCursor() // Refresh cursor state
@@ -1170,8 +1178,10 @@ func (m *normalMode) handleBaseKey(editor Editor, buffer Buffer, key KeyEvent) *
 			startCol, _ := charsBack(buffer.GetLineRunes(cursor.Position.Row), cursor.Position.Col, count)
 			start := Position{Row: cursor.Position.Row, Col: startCol}
 			markChangeStart(editor, start)
+			deleted := charwise(rangeText(buffer, start, cursor.Position))
 			err = buffer.DeleteRunesAt(start.Row, start.Col, cursor.Position.Col-start.Col)
 			if err == nil {
+				deleteText(editor, deleted)
 				cursor.Position = start // on the first deleted character
 				cursor.Preferred = start.Col
 				buffer.SetCursor(cursor)

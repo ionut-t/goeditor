@@ -6,10 +6,36 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-type testClipboard struct{ content string }
+// testClipboard holds one text, as a system clipboard does, and records
+// every write.
+type testClipboard struct {
+	content string
+	writes  []string
+}
 
-func (c *testClipboard) Write(text string) error { c.content = text; return nil }
-func (c *testClipboard) Read() (string, error)   { return c.content, nil }
+func (c *testClipboard) Write(text string) error {
+	c.content = text
+	c.writes = append(c.writes, text)
+	return nil
+}
+
+func (c *testClipboard) Read() (string, error) { return c.content, nil }
+
+// errorSignals takes every signal waiting on e's channel and returns the
+// ErrorSignals among them.
+func errorSignals(e Editor) []ErrorSignal {
+	var errs []ErrorSignal
+	for {
+		select {
+		case s := <-e.GetUpdateSignalChan():
+			if err, ok := s.(ErrorSignal); ok {
+				errs = append(errs, err)
+			}
+		default:
+			return errs
+		}
+	}
+}
 
 // visualEditCase is keys typed on content, and the text, cursor and preferred
 // column they leave in normal mode (J, gJ and r tests).

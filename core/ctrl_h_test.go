@@ -10,8 +10,7 @@ import (
 // The rows below come from Vim 9.2 with t_kb set to ^? (Backspace sends 0x7F,
 // so CTRL-H arrives as its own key, as Bubble Tea reports it). There CTRL-H
 // does what <BS> does in every mode, while mappings and the argument of
-// r/f/t still tell the two apart. The clipboard starts as "REG"; normal-mode
-// d, c and x don't write it yet, so rows that delete text have reg anyReg.
+// r/f/t still tell the two apart. The clipboard starts as "REG".
 // Left out: rows whose <BS> twin already differs from Vim (d<BS>, y<BS>,
 // c<BS>, visual o, curswant after v<BS>y, and '.' after an insert whose <BS>
 // deleted nothing), r/f/t with CTRL-H (goeditor takes the letter, see the

@@ -3,9 +3,8 @@ package core
 import "testing"
 
 // The rows below come from Vim 9.2 (current_word in textobject.c, which
-// serves iw, aw, iW and aW alike). The clipboard starts as emptyRangeReg;
-// normal-mode d and c don't write it yet, so cases that delete text have reg
-// anyReg. A c case stops after the typed Z, in insert mode. Cases where Vim's
+// serves iw, aw, iW and aW alike). The clipboard starts as emptyRangeReg.
+// A c case stops after the typed Z, in insert mode. Cases where Vim's
 // aw/aW crosses lines (from a blank run that ends its line, or from an empty
 // line) and counts are left out: goeditor's word objects stay on one line.
 

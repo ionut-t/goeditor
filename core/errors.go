@@ -34,6 +34,10 @@ var (
 	ErrPatternNotFound = errors.New("pattern not found")
 	ErrSearchHitBottom = errors.New("search hit BOTTOM without match")
 	ErrSearchHitTop    = errors.New("search hit TOP without match")
+	// ErrNothingInRegister is Vim's E353: p or P (also visual p and P,
+	// after deleting the selection) with no clipboard and nothing yanked or
+	// deleted yet. It comes with ErrFailedToPasteId.
+	ErrNothingInRegister = errors.New("nothing in register")
 	// ErrNoWriteFunc is returned by :w, :wq and :x when the host set no
 	// write function (Editor.SetWriteFunc): the buffer can't be written.
 	ErrNoWriteFunc = errors.New("cannot write this buffer")

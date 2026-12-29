@@ -4,8 +4,7 @@ import "testing"
 
 // The rows below come from Vim 9.2 (current_block in textobject.c, which
 // searches forward with findmatchlimit(FM_FORWARD) when no block encloses
-// the cursor). The clipboard starts as emptyRangeReg; normal-mode d and c
-// and visual d don't write it yet, so those cases have reg anyReg.
+// the cursor). The clipboard starts as emptyRangeReg.
 
 // TestBlockAfterCursor checks d, y and c on the block objects of every
 // bracket type when no pair encloses the cursor: Vim then uses the first

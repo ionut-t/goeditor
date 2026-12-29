@@ -482,9 +482,11 @@ func deleteParagraphTextObject(editor Editor, buffer Buffer, modifier rune) *Edi
 
 	start, end := paragraphDeleteRange(buffer, startRow, endRow)
 
+	deleted := linesIn(buffer, startRow, endRow)
 	if err := deleteRange(buffer, start, end); err != nil {
 		return err
 	}
+	deleteText(editor, deleted)
 
 	newRow := startRow
 	if newRow >= buffer.LineCount() {
@@ -503,7 +505,17 @@ func changeParagraphTextObject(editor Editor, buffer Buffer, modifier rune) *Edi
 	if !found {
 		return nil
 	}
+	deleted := linesIn(buffer, startRow, endRow)
+	if err := changeParagraph(editor, buffer, cursor, modifier, startRow, endRow); err != nil {
+		return err
+	}
+	deleteText(editor, deleted)
+	return nil
+}
 
+// changeParagraph replaces the paragraph rows [startRow, endRow] of cip or
+// cap with one empty line and starts insert mode on it.
+func changeParagraph(editor Editor, buffer Buffer, cursor Cursor, modifier rune, startRow, endRow int) *EditorError {
 	if modifier == 'i' {
 		// cip: clear startRow content, then delete rows startRow+1..endRow (bottom-up).
 		// This keeps exactly one empty line at startRow. For blank-line cursors
@@ -1239,9 +1251,11 @@ func applyCharRangeOp(editor Editor, buffer Buffer, startPos, endPos Position, o
 			end = Position{endPos.Row, lineLen}
 		}
 
+		deleted := charwise(rangeText(buffer, startPos, end))
 		if err := deleteRange(buffer, startPos, end); err != nil {
 			return err
 		}
+		deleteText(editor, deleted)
 
 		cursor := buffer.GetCursor()
 		cursor.Position = startPos
