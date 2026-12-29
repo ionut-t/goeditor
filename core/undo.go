@@ -121,6 +121,7 @@ func insertEnd(at Position, text string) Position {
 func (e *editor) undoCorrupt(err error) error {
 	e.resetHistory()
 	e.buffer.SetCursor(e.clampCursor(e.buffer.GetCursor()))
+	e.keepAnchorInText()
 	e.ScrollViewport()
 	return fmt.Errorf("%w: %w", ErrUndoCorrupt, err)
 }
@@ -132,6 +133,34 @@ func (e *editor) clampCursor(cursor Cursor) Cursor {
 	lineLen := e.buffer.LineRuneCount(cursor.Position.Row)
 	cursor.Position.Col = max(0, min(cursor.Position.Col, lineLen))
 	return cursor
+}
+
+// clampAnchor moves a visual anchor back inside the text, as Vim's
+// check_visual_pos: like the cursor, except that an anchor whose line is gone
+// goes to column 0 of the last line.
+func (e *editor) clampAnchor(anchor Position) Position {
+	if anchor.Row >= e.buffer.LineCount() {
+		anchor.Col = 0
+	}
+	return e.clampCursor(Cursor{Position: anchor}).Position
+}
+
+// keepAnchorInText clamps the visual anchor after the text changed. The mode's
+// anchor and State.VisualStart are clamped separately, because the host may
+// set or clear the latter (ResetSelection).
+func (e *editor) keepAnchorInText() {
+	switch m := e.currentMode.(type) {
+	case *visualMode:
+		m.startPos = e.clampAnchor(m.startPos)
+	case *visualLineMode:
+		m.startPos = e.clampAnchor(m.startPos)
+	default:
+		return
+	}
+
+	if e.state.VisualStart.Row != -1 {
+		e.state.VisualStart = e.clampAnchor(e.state.VisualStart)
+	}
 }
 
 // keepCursorOnChar runs before each key. Edits keep the cursor inside the
@@ -174,9 +203,10 @@ func (e *editor) keepCursorOffComposing() {
 // it, lands in the open undo step. Undo and redo apply their edits to the
 // wrapped buffer directly, so they are not recorded a second time.
 //
-// A delete or SetContent also keeps the cursor inside the text, so a host
-// editing through GetBuffer() can't leave it past a line's end or the last
-// line, whether or not the wrapped Buffer clamps it. Inserts can't do that.
+// A delete or SetContent also keeps the cursor and the visual anchor inside
+// the text, so a host editing through GetBuffer() can't leave them past a
+// line's end or the last line, whether or not the wrapped Buffer clamps the
+// cursor. Inserts can't do that.
 type recordingBuffer struct {
 	Buffer
 	e *editor
@@ -204,7 +234,7 @@ func (b *recordingBuffer) DeleteRunesAt(row, col int, count int) *EditorError {
 		b.e.changedTick++
 		b.e.recordEdit(cursor, edit{at: Position{Row: row, Col: col}, removed: removed})
 	}
-	b.keepCursorInText()
+	b.keepPositionsInText()
 	return nil
 }
 
@@ -213,18 +243,19 @@ func (b *recordingBuffer) DeleteRunesAt(row, col int, count int) *EditorError {
 func (b *recordingBuffer) SetContent(content []byte) {
 	b.Buffer.SetContent(content)
 	b.e.changedTick++
-	b.keepCursorInText()
+	b.keepPositionsInText()
 	b.e.resetHistory()
 	b.e.resetRepeat()
 }
 
-// keepCursorInText clamps the cursor after an edit. Preferred is left as it
-// is, as Vim's curswant.
-func (b *recordingBuffer) keepCursorInText() {
+// keepPositionsInText clamps the cursor and the visual anchor after an edit.
+// Preferred is left as it is, as Vim's curswant.
+func (b *recordingBuffer) keepPositionsInText() {
 	cursor := b.GetCursor()
 	if clamped := b.e.clampCursor(cursor); clamped != cursor {
 		b.SetCursor(clamped)
 	}
+	b.e.keepAnchorInText()
 }
 
 // textAt returns the text DeleteRunesAt(row, col, count) removes from buf: up
@@ -441,6 +472,7 @@ func (e *editor) Undo() ([]TextEdit, error) {
 	}
 
 	e.buffer.SetCursor(e.undoCursor(step, edits))
+	e.keepAnchorInText()
 
 	e.ScrollViewport()
 
@@ -465,6 +497,7 @@ func (e *editor) Redo() ([]TextEdit, error) {
 		return edits, e.undoCorrupt(err)
 	}
 	e.buffer.SetCursor(e.undoCursor(step, edits))
+	e.keepAnchorInText()
 
 	e.ScrollViewport()
 

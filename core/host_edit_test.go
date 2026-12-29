@@ -127,3 +127,86 @@ func TestHostEditInInsertMode(t *testing.T) {
 	assert.Equal(t, "abx", content(e))
 	assert.Equal(t, Position{0, 3}, cursorPos(e))
 }
+
+// TestHostEditClampsVisualAnchor checks that when a host changes the text in
+// visual mode, the anchor stays inside it as the cursor does, so the next
+// operator acts on lines that exist.
+func TestHostEditClampsVisualAnchor(t *testing.T) {
+	deleteLastLine := func(e Editor) {
+		b := e.GetBuffer()
+		last := b.LineCount() - 1
+		end := b.LineRuneCount(last - 1)
+		require.Nil(t, b.DeleteRunesAt(last-1, end, 1+b.LineRuneCount(last)))
+	}
+	tests := []struct {
+		name       string
+		content    string
+		before     string
+		edit       func(e Editor)
+		wantAnchor Position
+		after      string
+		want       string
+		wantReg    string
+		wantPos    Position
+	}{
+		{"V y on a deleted line", "a\nb\nc", "jjV", deleteLastLine,
+			Position{1, 0}, "y", "a\nb", "b\n", Position{1, 0}},
+		{"v y on a deleted line", "a\nb\nc", "jjv", deleteLastLine,
+			Position{1, 0}, "y", "a\nb", "b", Position{1, 0}},
+		{"V d on a deleted line", "a\nb\nc", "jjV", deleteLastLine,
+			Position{1, 0}, "d", "a", "b\n", Position{0, 0}},
+		{"v d on a deleted line", "a\nb\nc", "jjv", deleteLastLine,
+			Position{1, 0}, "d", "a\n", "b", Position{1, 0}},
+		{"V U on a deleted line", "a\nb\nc", "jjV", deleteLastLine,
+			Position{1, 0}, "U", "a\nB", "REG", Position{1, 0}},
+		{"o goes to the clamped anchor", "a\nb\nc", "jjVgg", deleteLastLine,
+			Position{1, 0}, "oy", "a\nb", "a\nb\n", Position{0, 0}},
+		{"r already typed", "a\nb\nc", "jjvr", deleteLastLine,
+			Position{1, 0}, "x", "a\nx", "REG", Position{1, 0}},
+		{"v y on a deleted line, anchor past column 0", "abcd\nefgh\nijkl", "jj$vgg0", deleteLastLine,
+			Position{1, 0}, "y", "abcd\nefgh", "abcd\ne", Position{0, 0}},
+		{"anchor line shortened", "ab\ncdef", "j$vgg0",
+			func(e Editor) { require.Nil(t, e.GetBuffer().DeleteRunesAt(1, 1, 3)) },
+			Position{1, 1}, "y", "ab\nc", "ab\nc", Position{0, 0}},
+		{"anchor still in the text", "a\nb\nc", "Vj", deleteLastLine,
+			Position{0, 0}, "y", "a\nb", "a\nb\n", Position{0, 0}},
+		{"buffer SetContent", "a\nb\nc", "jjV",
+			func(e Editor) { e.GetBuffer().SetContent([]byte("x")) },
+			Position{0, 0}, "y", "x", "x\n", Position{0, 0}},
+		{"editor SetContent", "a\nb\nc", "jjV",
+			func(e Editor) { e.SetContent([]byte("x")) },
+			Position{0, 0}, "y", "x", "x\n", Position{0, 0}},
+		{"undo", "a\nb", "yyGpV",
+			func(e Editor) { _, err := e.Undo(); require.NoError(t, err) },
+			Position{1, 0}, "y", "a\nb", "b\n", Position{1, 0}},
+		{"redo", "a\nb\nc", "GdduGV",
+			func(e Editor) { _, err := e.Redo(); require.NoError(t, err) },
+			Position{1, 0}, "y", "a\nb", "b\n", Position{1, 0}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, cb := newTestEditorWithClipboard(tt.content)
+			typeKeys(t, e, tt.before)
+			if tt.wantReg == "REG" {
+				cb.content = "REG"
+			}
+			tt.edit(e)
+			assert.Equal(t, tt.wantAnchor, e.GetState().VisualStart, "anchor")
+			typeKeys(t, e, tt.after)
+			assert.Equal(t, tt.want, content(e))
+			assert.Equal(t, tt.wantReg, cb.content, "register")
+			assert.Equal(t, tt.wantPos, cursorPos(e))
+			assert.Equal(t, NormalMode, e.GetMode().Name())
+		})
+	}
+}
+
+// TestHostEditKeepsSelectionReset checks that a host edit doesn't bring back
+// a selection the host cleared with ResetSelection.
+func TestHostEditKeepsSelectionReset(t *testing.T) {
+	e := newTestEditor("abc")
+	keys(e, 'v')
+	e.ResetSelection()
+	require.Nil(t, e.GetBuffer().DeleteRunesAt(0, 0, 1))
+	assert.Equal(t, Position{-1, -1}, e.GetState().VisualStart)
+}
