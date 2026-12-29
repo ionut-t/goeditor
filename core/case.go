@@ -465,10 +465,6 @@ func applyCaseToWordObject(editor Editor, buffer Buffer, op rune, include bool, 
 // applyCaseToVisualLineSelection applies a case transform to a visual line selection
 // covering rows [startRow, endRow] (inclusive).
 func applyCaseToVisualLineSelection(editor Editor, buffer Buffer, op rune, startRow, endRow int) *EditorError {
-	if startRow > endRow {
-		startRow, endRow = endRow, startRow
-	}
-
 	transform := caseTransformForOp(op)
 	for r := startRow; r <= endRow; r++ {
 		lineLen := buffer.LineRuneCount(r)

@@ -33,7 +33,7 @@ func changeWordsForward(editor Editor, buffer Buffer, count int, cls func(rune) 
 
 // replaceCharUnderCursor is r: it replaces count characters from the cursor
 // with ch, and reports whether it did.
-func replaceCharUnderCursor(editor Editor, buffer Buffer, ch rune, count int) (replaced bool, err *EditorError) {
+func replaceCharUnderCursor(buffer Buffer, ch rune, count int) (replaced bool, err *EditorError) {
 	cursor := buffer.GetCursor()
 
 	// Vim replaces nothing when the line has fewer than count characters left.

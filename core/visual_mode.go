@@ -112,9 +112,8 @@ func (m *visualMode) HandleKey(editor Editor, buffer Buffer, key KeyEvent) *Edit
 	}
 
 	if m.charSearch.waitingForChar {
-		if handled, err := handleVisualCharSearchInput(&m.charSearch, editor, buffer, key); handled {
-			return err
-		}
+		handleVisualCharSearchInput(&m.charSearch, editor, buffer, key)
+		return nil
 	}
 
 	if prefix := m.pending.take(); prefix != 0 {
@@ -202,10 +201,7 @@ func visualTextObject(editor Editor, buffer Buffer, modifier, key rune, anchor, 
 		sel.anchor, sel.cursor, sel.found = start, end, ok
 		return sel
 	case 'p': // ip / ap — whole lines of the paragraph
-		startRow, endRow, found := paragraphRows(buffer, cursor, modifier)
-		if !found {
-			return sel
-		}
+		startRow, endRow := paragraphRows(buffer, cursor, modifier)
 		// As Vim, the anchor keeps its column when it stays on its line.
 		start := Position{Row: startRow, Col: 0}
 		if startRow == anchor.Row {

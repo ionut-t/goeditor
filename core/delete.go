@@ -54,7 +54,7 @@ func deleteRange(buffer Buffer, start, end Position) *EditorError {
 
 // deleteLineRange deletes an inclusive range of lines [startRow, endRow].
 // It handles single-line buffers correctly and returns content in top-to-bottom order.
-func deleteLineRange(editor Editor, buffer Buffer, startRow, endRow int) (string, *EditorError) {
+func deleteLineRange(buffer Buffer, startRow, endRow int) (string, *EditorError) {
 	if startRow < 0 || endRow >= buffer.LineCount() || startRow > endRow {
 		return "", &EditorError{
 			id:  ErrInvalidPositionId,
@@ -133,7 +133,7 @@ func linesChangeStart(buffer Buffer, pos Position, count int) Position {
 // cutLines is deleteLineRange for a linewise delete (dd, dj, dG, Vd): the
 // deleted lines go in the registers, unless the delete failed.
 func cutLines(editor Editor, buffer Buffer, startRow, endRow int) (string, *EditorError) {
-	content, err := deleteLineRange(editor, buffer, startRow, endRow)
+	content, err := deleteLineRange(buffer, startRow, endRow)
 	if err == nil {
 		deleteText(editor, register{text: content, typ: registerLinewise})
 	}
@@ -158,7 +158,7 @@ func deleteLines(editor Editor, buffer Buffer, count int) (string, *EditorError)
 // with the line(s) below. J replaces the newline and the next line's leading
 // whitespace with a single space; gJ only removes the newline. A count of 1
 // or 2 joins two lines; larger counts join count lines.
-func joinLines(editor Editor, buffer Buffer, count int, spaces bool) *EditorError {
+func joinLines(buffer Buffer, count int, spaces bool) *EditorError {
 	cursor := buffer.GetCursor()
 	row := cursor.Position.Row
 	joins := max(count-1, 1)
@@ -230,7 +230,7 @@ func joinSelection(editor Editor, buffer Buffer, start Position, endRow int, cha
 		countAsChange(editor)
 	} else {
 		markChangeStart(editor, changeStart)
-		err = joinLines(editor, buffer, endRow-start.Row+1, spaces)
+		err = joinLines(buffer, endRow-start.Row+1, spaces)
 	}
 	editor.SetNormalMode()
 	endVisualOperator(buffer)

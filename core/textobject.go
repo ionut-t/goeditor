@@ -366,7 +366,7 @@ func afterWordObject(buffer Buffer, end Position) Position {
 // Cursor on a blank line:
 //   - 'i': the contiguous run of blank lines.
 //   - 'a': blank lines plus the adjacent paragraph below (or above if none below).
-func paragraphRows(buffer Buffer, pos Position, modifier rune) (startRow, endRow int, found bool) {
+func paragraphRows(buffer Buffer, pos Position, modifier rune) (startRow, endRow int) {
 	lineCount := buffer.LineCount()
 
 	if len(buffer.GetLineRunes(pos.Row)) == 0 {
@@ -396,7 +396,7 @@ func paragraphRows(buffer Buffer, pos Position, modifier rune) (startRow, endRow
 			}
 		}
 
-		return startRow, endRow, true
+		return startRow, endRow
 	}
 
 	// Scan upward to find the first line of the contiguous non-blank block.
@@ -427,7 +427,7 @@ func paragraphRows(buffer Buffer, pos Position, modifier rune) (startRow, endRow
 		}
 	}
 
-	return startRow, endRow, true
+	return startRow, endRow
 }
 
 // paragraphDeleteRange translates an inclusive [startRow, endRow] paragraph range into
@@ -452,10 +452,7 @@ func paragraphDeleteRange(buffer Buffer, startRow, endRow int) (start, end Posit
 func yankParagraphTextObject(editor Editor, buffer Buffer, modifier rune) *EditorError {
 	cursor := buffer.GetCursor()
 
-	startRow, endRow, found := paragraphRows(buffer, cursor.Position, modifier)
-	if !found {
-		return nil
-	}
+	startRow, endRow := paragraphRows(buffer, cursor.Position, modifier)
 
 	start := Position{Row: startRow}
 	end := Position{Row: endRow, Col: max(buffer.LineRuneCount(endRow)-1, 0)}
@@ -475,10 +472,7 @@ func yankParagraphTextObject(editor Editor, buffer Buffer, modifier rune) *Edito
 func deleteParagraphTextObject(editor Editor, buffer Buffer, modifier rune) *EditorError {
 	cursor := buffer.GetCursor()
 
-	startRow, endRow, found := paragraphRows(buffer, cursor.Position, modifier)
-	if !found {
-		return nil
-	}
+	startRow, endRow := paragraphRows(buffer, cursor.Position, modifier)
 
 	start, end := paragraphDeleteRange(buffer, startRow, endRow)
 
@@ -501,10 +495,7 @@ func deleteParagraphTextObject(editor Editor, buffer Buffer, modifier rune) *Edi
 func changeParagraphTextObject(editor Editor, buffer Buffer, modifier rune) *EditorError {
 	cursor := buffer.GetCursor()
 
-	startRow, endRow, found := paragraphRows(buffer, cursor.Position, modifier)
-	if !found {
-		return nil
-	}
+	startRow, endRow := paragraphRows(buffer, cursor.Position, modifier)
 	deleted := linesIn(buffer, startRow, endRow)
 	if err := changeParagraph(editor, buffer, cursor, modifier, startRow, endRow); err != nil {
 		return err
@@ -1072,7 +1063,7 @@ func bracketStep(buffer Buffer, openChar, closeChar rune) blockStep {
 // forward search finds after it.
 func anyBracketStep(buffer Buffer) blockStep {
 	return func(openPos Position, ahead bool) (Position, Position, bool) {
-		nextOpen, nextClose, _, _, found := nearestBlock(func(openChar, closeChar rune) (Position, Position, bool, bool) {
+		nextOpen, nextClose, found := nearestBlock(func(openChar, closeChar rune) (Position, Position, bool, bool) {
 			if ahead {
 				o, c, ok := nextBlockAfter(buffer, openPos, openChar, closeChar)
 				return o, c, true, ok
@@ -1155,7 +1146,7 @@ func bracketFinder(buffer Buffer, openChar, closeChar rune) blockFinder {
 // type (see nearestBlock).
 func anyBracketFinder(buffer Buffer) blockFinder {
 	return func(pos Position, forward bool, count int) (Position, Position, bool) {
-		openPos, closePos, _, _, found := nearestBlock(func(openChar, closeChar rune) (Position, Position, bool, bool) {
+		openPos, closePos, found := nearestBlock(func(openChar, closeChar rune) (Position, Position, bool, bool) {
 			return findBlockBefore(buffer, pos, openChar, closeChar, forward)
 		})
 		// The forward search finds blocks after pos, the others are around it.
@@ -1405,7 +1396,7 @@ func innerBlock(buffer Buffer, openPos, closePos Position) (start, end Position)
 // anyBracketStep): x(a[b(c)d]e)f d2ib from c is b(c)d. Returns the open/close
 // positions.
 func findNearestBracketBounds(buffer Buffer, pos Position, count int) (openPos, closePos Position, found bool) {
-	openPos, closePos, _, _, found = nearestBlock(func(openChar, closeChar rune) (Position, Position, bool, bool) {
+	openPos, closePos, found = nearestBlock(func(openChar, closeChar rune) (Position, Position, bool, bool) {
 		return findBlock(buffer, pos, openChar, closeChar, 1)
 	})
 	// The forward search finds blocks after pos, the others are around it.
@@ -1415,12 +1406,10 @@ func findNearestBracketBounds(buffer Buffer, pos Position, count int) (openPos, 
 
 // nearestBlock picks, from the block find gives for each standard bracket
 // type, the innermost enclosing one, else the first one ahead.
-func nearestBlock(find func(openChar, closeChar rune) (openPos, closePos Position, ahead, found bool)) (openPos, closePos Position, openChar, closeChar rune, found bool) {
+func nearestBlock(find func(openChar, closeChar rune) (openPos, closePos Position, ahead, found bool)) (openPos, closePos Position, found bool) {
 	type candidate struct {
 		openPos  Position
 		closePos Position
-		open     rune
-		close    rune
 	}
 
 	// The innermost enclosing pair, else the first pair after pos.
@@ -1430,7 +1419,7 @@ func nearestBlock(find func(openChar, closeChar rune) (openPos, closePos Positio
 		if !ok {
 			continue
 		}
-		c := &candidate{op, cp, pair[0], pair[1]}
+		c := &candidate{op, cp}
 		switch {
 		case !ahead && (enclosing == nil || positionBefore(enclosing.openPos, op)):
 			enclosing = c
@@ -1444,9 +1433,9 @@ func nearestBlock(find func(openChar, closeChar rune) (openPos, closePos Positio
 		best = next
 	}
 	if best == nil {
-		return Position{}, Position{}, 0, 0, false
+		return Position{}, Position{}, false
 	}
-	return best.openPos, best.closePos, best.open, best.close, true
+	return best.openPos, best.closePos, true
 }
 
 // positionBefore reports whether a comes before b in the buffer.

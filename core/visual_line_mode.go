@@ -106,9 +106,8 @@ func (m *visualLineMode) HandleKey(editor Editor, buffer Buffer, key KeyEvent) *
 	}
 
 	if m.charSearch.waitingForChar {
-		if handled, err := handleVisualCharSearchInput(&m.charSearch, editor, buffer, key); handled {
-			return err
-		}
+		handleVisualCharSearchInput(&m.charSearch, editor, buffer, key)
+		return nil
 	}
 
 	if prefix := m.pending.take(); prefix != 0 {
@@ -247,7 +246,7 @@ func (m *visualLineMode) handleAction(editor Editor, buffer Buffer, key KeyEvent
 		initialCursor.Position.Row = startRow
 		buffer.SetCursor(initialCursor)
 		var deleted string
-		deleted, err = deleteLineRange(editor, buffer, startRow, endRow)
+		deleted, err = deleteLineRange(buffer, startRow, endRow)
 		if err != nil {
 			editor.ResetPendingCount()
 			return true, err // nothing is put over lines that may still be there
