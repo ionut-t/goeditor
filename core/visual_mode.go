@@ -483,7 +483,9 @@ func (m *visualMode) handleMovement(editor Editor, buffer Buffer, key KeyEvent, 
 }
 
 // readPutRegister returns what visual p and P put, read before they delete
-// the selection. An Editor that isn't the core one is read by putRegister.
+// the selection. An Editor that isn't the core one is read by putRegister,
+// through PasteBefore or PasteAfter, so only after the delete: the public
+// Editor has no way to read the register without putting it.
 func readPutRegister(editor Editor) (register, *EditorError) {
 	if p, ok := editor.(paster); ok {
 		return p.readPut()

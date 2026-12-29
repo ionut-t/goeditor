@@ -877,13 +877,18 @@ func TestPasteUnreadableClipboard(t *testing.T) {
 			cb := &failReadClipboard{}
 			e := New(cb)
 			e.SetContent([]byte(text))
-			err := lastKeyErr(t, e, tt.keys)
+			put := len(tt.keys) - 1
+			require.Nil(t, lastKeyErr(t, e, tt.keys[:put]))
+			before, start := cursorPos(e), e.GetState().VisualStart
+			err := lastKeyErr(t, e, tt.keys[put:])
 			require.NotNil(t, err)
 			assert.Equal(t, ErrFailedToPasteId, err.ID())
 			assert.ErrorIs(t, err, errClipboardRead)
 			assert.Equal(t, text, content(e))
 			assert.Empty(t, cb.writes)
 			assert.Equal(t, tt.mode, e.GetState().Mode)
+			assert.Equal(t, before, cursorPos(e), "cursor")
+			assert.Equal(t, start, e.GetState().VisualStart, "visual start")
 		})
 	}
 }
