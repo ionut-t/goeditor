@@ -411,7 +411,7 @@ func TestTokeniseMarkdownMatchesAWholeFileLex(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			whole := New("markdown", "monokai")
 			whole.Tokenise(lines, 0, len(lines))
-			for start := 0; start < len(lines); start++ {
+			for start := range lines {
 				for end := start + 1; end <= len(lines); end++ {
 					h := New("markdown", "monokai")
 					h.Tokenise(lines, start, end)

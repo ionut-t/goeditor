@@ -1234,9 +1234,6 @@ func (m *Model) SetCursorPosition(row, col int) error {
 	cursor.Position.Row = row
 	cursor.Position.Col = col
 
-	cursor.Position.Row = max(0, cursor.Position.Row)
-	cursor.Position.Col = max(0, cursor.Position.Col)
-
 	m.editor.GetBuffer().SetCursor(cursor)
 	m.scrollToCursor()
 
@@ -1317,10 +1314,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				// Record the current word prefix so auto-trigger is suppressed
 				// until the user types a new character that changes the prefix.
 				m.completionDismissedWord = m.completionContext.TextBeforeCursor
-				m.completionMenuVisible = false
-				m.completions = nil
-				m.selectedCompletionIdx = 0
-				m.completionWindowStart = 0
+				m.closeCompletionMenu()
 				skipNormalKeyHandling = true
 			case keyEvent.Key == core.KeyEnter || keyEvent.Key == core.KeyTab || keyEvent.IsCtrl('y'):
 				cmds = append(cmds, m.insertCompletion())
@@ -1542,7 +1536,7 @@ func (m Model) View() string {
 	content := m.viewport.View()
 
 	// Overlay completion menu if visible
-	if m.completionMenuVisible && len(m.completions) > 0 {
+	if m.completionMenuVisible {
 		content = m.renderWithCompletionMenu(content)
 	}
 
@@ -1924,28 +1918,25 @@ func (m Model) completionContextCurrent() bool {
 		string(buf.GetLineRunes(pos.Row)) == m.completionContext.CurrentLine
 }
 
-// insertCompletion inserts the selected completion into the buffer
-func (m *Model) insertCompletion() tea.Cmd {
-	if !m.completionMenuVisible || len(m.completions) == 0 {
-		return nil
-	}
-
-	completion := m.completions[m.selectedCompletionIdx]
-
-	if err := m.editor.InsertCompletion(completion); err != nil {
-		m.completionMenuVisible = false
-		m.completions = nil
-		m.selectedCompletionIdx = 0
-		m.completionWindowStart = 0
-		return func() tea.Msg {
-			return ErrorMsg{ID: core.ErrInvalidPositionId, Error: err}
-		}
-	}
-
+// closeCompletionMenu hides the completion menu and drops its items.
+func (m *Model) closeCompletionMenu() {
 	m.completionMenuVisible = false
 	m.completions = nil
 	m.selectedCompletionIdx = 0
 	m.completionWindowStart = 0
+}
+
+// insertCompletion inserts the selected completion into the buffer and closes
+// the menu, which must be open.
+func (m *Model) insertCompletion() tea.Cmd {
+	err := m.editor.InsertCompletion(m.completions[m.selectedCompletionIdx])
+	m.closeCompletionMenu()
+
+	if err != nil {
+		return func() tea.Msg {
+			return ErrorMsg{ID: core.ErrInvalidPositionId, Error: err}
+		}
+	}
 
 	return nil
 }
