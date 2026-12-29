@@ -127,8 +127,13 @@ func (e *editor) undoCorrupt(err error) error {
 }
 
 // clampCursor moves cursor back inside the text: onto an existing line, and
-// no further than that line's end.
+// no further than that line's end. A host Buffer may have no lines at all.
 func (e *editor) clampCursor(cursor Cursor) Cursor {
+	if e.buffer.LineCount() == 0 {
+		cursor.Position = Position{}
+		return cursor
+	}
+
 	cursor.Position.Row = max(0, min(cursor.Position.Row, e.buffer.LineCount()-1))
 	lineLen := e.buffer.LineRuneCount(cursor.Position.Row)
 	cursor.Position.Col = max(0, min(cursor.Position.Col, lineLen))
@@ -147,15 +152,13 @@ func (e *editor) clampAnchor(anchor Position) Position {
 
 // keepAnchorInText clamps the visual anchor after the text changed. The mode's
 // anchor and State.VisualStart are clamped separately, because the host may
-// set or clear the latter (ResetSelection).
+// clear the latter (ResetSelection), or set it in any mode.
 func (e *editor) keepAnchorInText() {
 	switch m := e.currentMode.(type) {
 	case *visualMode:
 		m.startPos = e.clampAnchor(m.startPos)
 	case *visualLineMode:
 		m.startPos = e.clampAnchor(m.startPos)
-	default:
-		return
 	}
 
 	if e.state.VisualStart.Row != -1 {
@@ -203,10 +206,11 @@ func (e *editor) keepCursorOffComposing() {
 // it, lands in the open undo step. Undo and redo apply their edits to the
 // wrapped buffer directly, so they are not recorded a second time.
 //
-// A delete or SetContent also keeps the cursor and the visual anchor inside
-// the text, so a host editing through GetBuffer() can't leave them past a
-// line's end or the last line, whether or not the wrapped Buffer clamps the
-// cursor. Inserts can't do that.
+// An edit also keeps the cursor and the visual anchor inside the text, so a
+// host editing through GetBuffer() can't leave them past a line's end or the
+// last line, whether or not the wrapped Buffer clamps the cursor. Of the
+// inserts, only one that splits a line can leave them there, so only that one
+// clamps.
 type recordingBuffer struct {
 	Buffer
 	e *editor
@@ -220,6 +224,9 @@ func (b *recordingBuffer) InsertRunesAt(row, col int, runes []rune) error {
 	if len(runes) > 0 {
 		b.e.changedTick++
 		b.e.recordEdit(cursor, edit{at: Position{Row: row, Col: col}, inserted: string(runes)})
+	}
+	if slices.Contains(runes, '\n') {
+		b.keepPositionsInText()
 	}
 	return nil
 }
