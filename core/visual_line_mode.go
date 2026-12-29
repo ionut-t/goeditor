@@ -430,7 +430,6 @@ func (m *visualLineMode) handleMovement(editor Editor, buffer Buffer, key KeyEve
 
 	if movementAttempted && (moveErr == nil || isBoundaryError(moveErr)) {
 		buffer.SetCursor(cursor)
-		return nil
 	}
 
 	return nil

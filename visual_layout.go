@@ -480,7 +480,7 @@ func (m *Model) appendVisualLayoutForLine(bufferRowIdx int, logicalLineContent s
 	}
 }
 
-// calculateVisualMetrics computes visual layout for visible lines only (lazy evaluation).
+// calculateVisualMetrics computes the visual layout and the cursor's visual row.
 func (m *Model) calculateVisualMetrics() {
 	buffer := m.editor.GetBuffer()
 	state := m.editor.GetState()
@@ -496,9 +496,8 @@ func (m *Model) calculateVisualMetrics() {
 	}
 
 	if state.AvailableWidth != availableWidth {
-		newState := m.editor.GetState()
-		newState.AvailableWidth = availableWidth
-		m.editor.SetState(newState)
+		state.AvailableWidth = availableWidth
+		m.editor.SetState(state)
 	}
 
 	// Lines may now wrap differently, and the cursor may have been moved from
@@ -507,7 +506,7 @@ func (m *Model) calculateVisualMetrics() {
 	state = m.editor.GetState()
 
 	// ========================================================================
-	// >>> 1. LAZY VISUAL LAYOUT - Only compute viewport + buffer <<<
+	// >>> 1. Visual Layout <<<
 	// ========================================================================
 
 	// For large files, only compute visible region instead of entire buffer
@@ -531,7 +530,6 @@ func (m *Model) calculateVisualMetrics() {
 	// >>> 2. Find Cursor's Absolute Visual Row and Clamped Logical Column <<<
 	// ========================================================================
 	absoluteTargetVisualRow := -1
-	m.clampedCursorLogicalCol = cursor.Position.Col
 
 	clampedCursorRow := m.clampCursorRow(cursor.Position.Row, len(allLogicalLines))
 
@@ -582,27 +580,17 @@ func (m *Model) calculateVisualMetrics() {
 		}
 
 		if absoluteTargetVisualRow == -1 {
-			foundFirstSegment := false
 			for cacheIdx, vli := range m.visualLayoutCache { // Use cached layout
 				if vli.LogicalRow == clampedCursorRow && vli.IsFirstSegment {
-					if m.clampedCursorLogicalCol == vli.LogicalStartCol {
-						absoluteTargetVisualRow = visualRowOffset + cacheIdx
-						foundFirstSegment = true
-						break
-					}
-					if !foundFirstSegment {
-						absoluteTargetVisualRow = visualRowOffset + cacheIdx
-						foundFirstSegment = true
-					}
+					absoluteTargetVisualRow = visualRowOffset + cacheIdx
+					break
 				}
 			}
-			if !foundFirstSegment {
+			if absoluteTargetVisualRow == -1 {
 				if clampedCursorRow == 0 {
 					absoluteTargetVisualRow = 0
-				} else if m.fullVisualLayoutHeight > 0 {
-					absoluteTargetVisualRow = m.fullVisualLayoutHeight - 1
 				} else {
-					absoluteTargetVisualRow = 0
+					absoluteTargetVisualRow = m.fullVisualLayoutHeight - 1
 				}
 			}
 		}
@@ -998,14 +986,8 @@ func lineRows(line []rune, width int) int {
 // It operates on grapheme clusters (not runes) to correctly handle multi-rune characters
 // like flag emojis (🇷🇴), skin tone modifiers (👍🏽), and ZWJ sequences (👨‍👩‍👧‍👦).
 func wrapLine(line string, width int) []string {
-	if width <= 0 {
-		if line == "" {
-			return []string{""}
-		}
+	if width <= 0 || line == "" {
 		return []string{line}
-	}
-	if line == "" {
-		return []string{""}
 	}
 
 	runes := []rune(line)
@@ -1044,7 +1026,7 @@ func wrapLine(line string, width int) []string {
 
 			// Check if this grapheme starts with whitespace
 			graphemeRunes := []rune(graphemeStr)
-			if len(graphemeRunes) > 0 && unicode.IsSpace(graphemeRunes[0]) {
+			if unicode.IsSpace(graphemeRunes[0]) {
 				afterLastSpaceRuneIdx = tempRuneIdx + runesConsumed
 			}
 
@@ -1072,16 +1054,6 @@ func wrapLine(line string, width int) []string {
 			breakEndRuneIdx = tempRuneIdx
 		}
 
-		// Ensure progress to prevent infinite loops
-		if breakEndRuneIdx <= lineStartRuneIdx {
-			if lineStartRuneIdx < len(runes) {
-				_, _, runesConsumed := nextGrapheme(runes, lineStartRuneIdx, 0)
-				breakEndRuneIdx = lineStartRuneIdx + runesConsumed
-			} else {
-				break
-			}
-		}
-
 		// Append the wrapped segment
 		segment := string(runes[lineStartRuneIdx:breakEndRuneIdx])
 		wrappedLines = append(wrappedLines, segment)
@@ -1089,13 +1061,6 @@ func wrapLine(line string, width int) []string {
 		currentRuneIdx = breakEndRuneIdx
 	}
 
-	if len(wrappedLines) == 0 {
-		// If wrapping failed but we had non-empty input, return the original line
-		if len(runes) > 0 {
-			return []string{line}
-		}
-		return []string{""}
-	}
 	return wrappedLines
 }
 
@@ -1524,7 +1489,6 @@ type completionStyles struct {
 	labelSelected          lipgloss.Style
 	completionTypeSelected lipgloss.Style
 	gapSelected            lipgloss.Style
-	lineSelected           lipgloss.Style
 }
 
 func setupCompletionStyles(theme Theme) completionStyles {
@@ -1548,17 +1512,11 @@ func setupCompletionStyles(theme Theme) completionStyles {
 
 		gapSelected: lipgloss.NewStyle().
 			Background(theme.CompletionMenuSelectedItemStyle.GetBackground()),
-
-		lineSelected: lipgloss.NewStyle(),
 	}
 }
 
 // renderWithCompletionMenu overlays the completion menu on the content
 func (m Model) renderWithCompletionMenu(content string) string {
-	if len(m.completions) == 0 {
-		return content
-	}
-
 	windowStart := m.completionWindowStart
 	windowEnd := min(windowStart+m.completionMenuMaxVisible, len(m.completions))
 	visibleItems := m.completions[windowStart:windowEnd]
@@ -1577,9 +1535,7 @@ func (m Model) renderWithCompletionMenu(content string) string {
 	menuWidth = min(menuWidth, maxWidth)
 
 	styles := m.precomputedCompletionStyles
-	leftPadding := m.precomputedCompletionStyles.leftPadding
-	rightPadding := m.precomputedCompletionStyles.rightPadding
-	lineWidth := menuWidth + leftPadding + rightPadding
+	lineWidth := menuWidth + styles.leftPadding + styles.rightPadding
 
 	menuLines := make([]string, 0, visibleCount)
 
@@ -1596,7 +1552,7 @@ func (m Model) renderWithCompletionMenu(content string) string {
 			completionType := styles.completionTypeSelected.Render(completion.Type)
 			gap := styles.gapSelected.Width(spacing).Render("")
 
-			line = styles.lineSelected.
+			line = lipgloss.NewStyle().
 				Width(lineWidth).
 				Render(completionLabel + gap + completionType)
 		} else {

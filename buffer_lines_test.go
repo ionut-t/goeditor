@@ -26,7 +26,7 @@ func requireViewOfText(t *testing.T, m Model) {
 	t.Helper()
 	lines := m.editor.GetBuffer().GetLines()
 	shown := 0
-	for _, row := range strings.Split(ansi.Strip(m.viewport.View()), "\n") {
+	for row := range strings.SplitSeq(ansi.Strip(m.viewport.View()), "\n") {
 		num, text, ok := strings.Cut(strings.TrimSpace(row), " ")
 		if !ok {
 			continue // a row past the end of the buffer

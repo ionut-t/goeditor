@@ -291,10 +291,10 @@ type editor struct {
 func New(clipboard Clipboard) Editor {
 	e := &editor{
 		modes:         make(map[Mode]EditorMode),
-		state:         InitialState(), // Use initial state function
-		maxHistory:    1000,           // Vim's default 'undolevels'
+		state:         InitialState(),
+		maxHistory:    1000, // Vim's default 'undolevels'
 		clipboard:     clipboard,
-		updateSignal:  make(chan Signal, 100), // Buffered channel for updates
+		updateSignal:  make(chan Signal, 100),
 		undoLineRow:   -1,
 		mappings:      newMappingTable(),
 		mapLeader:     DefaultMapLeader,
@@ -305,7 +305,6 @@ func New(clipboard Clipboard) Editor {
 	}
 	e.buffer = &recordingBuffer{Buffer: NewBuffer(), e: e}
 
-	// Register modes (pass editor instance if modes need it during init)
 	e.modes[NormalMode] = newNormalMode(&e.charSearch)
 	e.modes[InsertMode] = NewInsertMode()
 	e.modes[VisualMode] = newVisualMode(&e.charSearch)
@@ -313,17 +312,8 @@ func New(clipboard Clipboard) Editor {
 	e.modes[CommandMode] = newCommandMode(&e.histories, &e.mapDepth)
 	e.modes[SearchMode] = newSearchMode(&e.searchOptions, &e.histories)
 
-	// Set initial mode
-	initialModeName := e.state.Mode
-	e.currentMode = e.modes[initialModeName]
-	if e.currentMode != nil {
-		e.currentMode.Enter(e, e.buffer) // Pass buffer to Enter
-	} else {
-		// Fallback or error if initial mode not found
-		e.currentMode = e.modes[NormalMode]
-		e.state.Mode = NormalMode
-		e.currentMode.Enter(e, e.buffer)
-	}
+	e.currentMode = e.modes[e.state.Mode]
+	e.currentMode.Enter(e, e.buffer)
 
 	return e
 }
