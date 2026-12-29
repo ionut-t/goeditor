@@ -18,9 +18,8 @@ const (
 // EditorMode represents a Vim editing mode
 type EditorMode interface {
 	Name() Mode
-	// HandleKey processes a key press. It can return an error or signal a mode change.
-	// It takes the current editor *state* and returns the *new desired state*.
-	// This makes state management more explicit.
+	// HandleKey processes a key press. State and mode changes are made through
+	// editor.
 	HandleKey(editor Editor, buffer Buffer, key KeyEvent) *EditorError
 	Enter(editor Editor, buffer Buffer) // Called when entering the mode
 	Exit(editor Editor, buffer Buffer)  // Called when exiting the mode

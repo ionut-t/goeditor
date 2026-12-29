@@ -124,10 +124,6 @@ func (m *insertMode) HandleKey(editor Editor, buffer Buffer, key KeyEvent) *Edit
 
 		return err
 
-		// Handle arrow keys, pgup/dn etc. in Insert mode? (Some terminals allow this)
-		// For a basic Vim clone, often these do nothing or exit insert mode.
-		// Let's ignore them for now.
-
 	// Left and Right stay on the line, as with Vim's default 'whichwrap',
 	// unless MoveAcrossLines is on or the editor is a plain text box.
 	case KeyLeft:

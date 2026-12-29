@@ -5,7 +5,7 @@ type SearchQuery struct {
 	Term    string
 }
 
-// State represents the complete current state of the editor (Refined)
+// State represents the complete current state of the editor
 type State struct {
 	Mode         Mode   // Current editing mode (Normal, Insert, Visual, Command)
 	PreviousMode Mode   // Previous editing mode
@@ -38,7 +38,7 @@ type State struct {
 	SearchOptions     SearchOptions
 	SearchResults     []Position // List of positions for search results
 	SearchResultIndex int        // Current index in the search results
-	PendingCount      *int       // For handling numeric prefixes to commands (e.g., "5j") - Managed in normalMode
+	PendingCount      *int       // For handling numeric prefixes to commands (e.g., "5j")
 
 	// Error/Message Display
 	Message string // Temporary message to display

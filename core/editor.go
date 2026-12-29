@@ -504,7 +504,6 @@ func (e *editor) HandleKey(key KeyEvent) *EditorError {
 }
 
 func (e *editor) GetState() State {
-	// Ensure cursor pos in state reflects buffer (optional, state doesn't store it now)
 	return e.state
 }
 
@@ -568,7 +567,6 @@ func (e *editor) GetSelectionStatus(pos Position) SelectionType {
 	}
 
 	// Check Character Mode (if not visual line)
-	// This is the detailed logic from main.go's original inCharSelection check
 	inCharSelection := (pos.Row > selStart.Row && pos.Row < selEnd.Row) || // Full intermediate lines
 		(pos.Row == selStart.Row && pos.Row == selEnd.Row && pos.Col >= selStart.Col && pos.Col <= selEnd.Col) || // Single line selection range
 		(pos.Row == selStart.Row && pos.Row != selEnd.Row && pos.Col >= selStart.Col) || // First line partial selection

@@ -511,8 +511,6 @@ func (m *Model) calculateVisualMetrics() {
 	// ========================================================================
 
 	// For large files, only compute visible region instead of entire buffer
-	// Lowered threshold to 100 lines to enable lazy mode for medium files
-	// This allows cache hysteresis and anchoring to work for files 100-1000 lines
 	const largeFileThreshold = 100
 
 	// Adaptive buffer size: larger buffer for medium files reduces cache thrashing
@@ -525,7 +523,7 @@ func (m *Model) calculateVisualMetrics() {
 		// Lazy mode: only compute what we need
 		m.calculateLazyVisualLayout(allLogicalLines, cursor, state.TopLine, availableWidth, viewportBuffer)
 	} else {
-		// Small files: compute full layout (original behavior)
+		// Small files: compute full layout
 		m.calculateFullVisualLayout(allLogicalLines, availableWidth)
 	}
 

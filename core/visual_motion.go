@@ -56,12 +56,13 @@ func handleVisualGKey(editor Editor, buffer Buffer, key KeyEvent, count int) {
 
 // applyVisualMotion handles motion keys shared by all visual modes.
 //
-// Covers: j/k, Ctrl-D/U, {/}, 0/$, ^, G, w/e/b, Enter, ;/,, /, n/N
+// Covers: j/k and Down/Up, Ctrl-D/U, {/}, 0/$ and Home/End, ^, G, w/e/b, Enter,
+// ;/,, / and ?, n/N, */#. Any other Ctrl key is ignored.
 // Excludes:
-//   - h/l            — count differs: charwise uses the user count, line mode always uses 1
-//   - g, z           — prefixes, completed by handleVisualPrefix before reaching here
-//   - f/F/t/T        — started by each mode before its count is taken, so 3fx keeps the 3
-//   - PageUp/PageDown, arrow keys — line mode only (handled via key.Key in the outer switch)
+//   - h/l, Left/Right, Backspace, Space — handled by each mode before it calls this
+//   - g, z            — prefixes, completed by handleVisualPrefix before reaching here
+//   - f/F/t/T         — started by each mode before its count is taken, so 3fx keeps the 3
+//   - PageUp/PageDown — handled by visual line mode only; they do nothing in visual mode
 //
 // count is 0 when none was typed; motions treat that as 1.
 //

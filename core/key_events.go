@@ -81,7 +81,7 @@ type KeyEvent struct {
 	Modifiers KeyModifiers
 }
 
-// String returns a string representation of a Key (Refined for clarity)
+// String returns a string representation of the key
 func (k KeyEvent) String() string {
 	var parts []string
 

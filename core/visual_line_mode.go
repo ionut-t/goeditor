@@ -1,4 +1,3 @@
-// editor/visual_line_mode.go
 package core
 
 import (

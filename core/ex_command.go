@@ -67,9 +67,6 @@ func (e *editor) ExecuteCommand(cmd string) *EditorError {
 		}
 		return e.requestQuit()
 
-		// Add more commands: e, edit, r, read, s, substitute etc.
-		// case "s": return e.executeSubstitute(args)
-
 	case "set":
 		return e.executeSet(args)
 

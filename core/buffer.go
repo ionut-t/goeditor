@@ -24,15 +24,12 @@ type Buffer interface {
 	// Modification
 	InsertRunesAt(row, col int, runes []rune) error     // Insert runes (handles newlines)
 	DeleteRunesAt(row, col int, count int) *EditorError // Delete runes (handles newlines)
-	// ReplaceRunesAt(row, col int, count int, runes []rune) error // Replace (can be Delete + Insert)
 
 	// Cursor
 	GetCursor() Cursor
 	SetCursor(Cursor)
 
 	Find(pattern string, start Position, options SearchOptions) (Position, bool) // Find next/prev
-	// FindAll(pattern string, options SearchOptions) []Position TODO: Implement later if needed
-	// Replace(pattern string, replacement string, options SearchOptions) int // Implement later if needed)
 
 	IsModified() bool          // Check if buffer has been modified
 	SaveContent()              // Save content
@@ -128,7 +125,6 @@ func matchRunesAt(line, pattern []rune, col int, ignoreCase bool) bool {
 	return true
 }
 
-// needsBoundaryCheck reports whether any word-boundary option is active.
 // foldPattern returns pattern's runes as Find compares them (case-folded when the
 // search ignores case) and whether it ignores case. Smartcase: with IgnoreCase on,
 // a pattern containing an uppercase letter is case-sensitive.
@@ -153,6 +149,7 @@ func matchesAt(lineRunes []rune, pattern string, col int, options SearchOptions)
 		(!needsBoundaryCheck(options) || checkWordBoundaries(lineRunes, col, len(searchRunes), options))
 }
 
+// needsBoundaryCheck reports whether any word-boundary option is active.
 func needsBoundaryCheck(opts SearchOptions) bool {
 	return opts.WholeWord || opts.WordBoundaryStart || opts.WordBoundaryEnd
 }
@@ -224,7 +221,7 @@ func (b *textBuffer) GetLines() []string {
 
 func (b *textBuffer) GetLineRunes(lineNum int) []rune {
 	if lineNum < 0 || lineNum >= len(b.lines) {
-		return nil // Or an empty slice? Return nil to indicate error clearly.
+		return nil
 	}
 	return b.lines[lineNum]
 }
@@ -246,7 +243,6 @@ func (b *textBuffer) SaveContent() {
 
 // GetCurrentContent returns the entire buffer content as a string
 func (b *textBuffer) GetCurrentContent() string {
-	// More efficient way to join rune slices later if needed
 	linesStr := make([]string, len(b.lines))
 	for i, r := range b.lines {
 		linesStr[i] = string(r)
@@ -324,7 +320,6 @@ func (b *textBuffer) InsertRunesAt(row, col int, runes []rune) error {
 		// The last part of the inserted text gets prepended to the tail
 		newLines[len(newLines)-1] = append(newLines[len(newLines)-1], tail...)
 
-		// --- Re-think Slice Insertion ---
 		originalAfter := make([][]rune, len(b.lines)-(row+1))
 		if row < len(b.lines)-1 {
 			copy(originalAfter, b.lines[row+1:])

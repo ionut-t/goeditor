@@ -783,7 +783,7 @@ func (m *Model) HideLineNumbers(hide bool) {
 	m.showLineNumbers = !hide
 }
 
-// ShowLineNumbers controls whether to show relative line numbers in the viewport.
+// ShowRelativeLineNumbers controls whether to show relative line numbers in the viewport.
 // If Vim mode is disabled, this will not have any effect.
 // If line numbers are hidden, this will not have any effect.
 func (m *Model) ShowRelativeLineNumbers(show bool) {
@@ -856,7 +856,6 @@ func (m *Model) applyBottomRows() {
 
 // GetSavedContent returns the saved content of the editor buffer
 // This content is what was last saved to disk, and may not reflect the current state of the core.
-// It is useful for operations that require the last saved state, such as saving to a file.
 func (m *Model) GetSavedContent() string {
 	return m.editor.GetBuffer().GetSavedContent()
 }
