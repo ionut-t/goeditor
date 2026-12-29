@@ -531,10 +531,6 @@ func (e *editor) UpdateCommandLine(text string, cursor int) {
 	e.state.CommandCursor = cursor
 }
 
-func (e *editor) IsSelected() bool {
-	return e.state.VisualStart.Row != -1
-}
-
 // highlightedRange returns the visual selection, from VisualStart to the
 // cursor, or with none, the yank highlight.
 func (e *editor) highlightedRange() Range {

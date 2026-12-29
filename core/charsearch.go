@@ -189,15 +189,15 @@ func (cs *charSearchState) repeated(reverse bool) (searchType, char rune, err *E
 	return searchType, last.char, nil
 }
 
-// handleVisualCharSearchInput encapsulates the repeated waitingForChar block used
-// Returns (true, err) if the event was handled, (false, nil) if not.
-func handleVisualCharSearchInput(cs *charSearchState, editor Editor, buffer Buffer, key KeyEvent) (bool, *EditorError) {
+// handleVisualCharSearchInput runs the pending f/F/t/T of a visual mode with
+// key as its target. A key that isn't a character cancels it.
+func handleVisualCharSearchInput(cs *charSearchState, editor Editor, buffer Buffer, key KeyEvent) {
 	cs.waitingForChar = false
 	editor.UpdateCommand("")
 
 	if key.Rune == 0 {
 		cs.cancel()
-		return true, nil
+		return
 	}
 
 	state := editor.GetState()
@@ -213,7 +213,6 @@ func handleVisualCharSearchInput(cs *charSearchState, editor Editor, buffer Buff
 	if err != nil {
 		editor.DispatchError(ErrCharNotFoundId, err)
 	}
-	return true, nil
 }
 
 // isCharSearchKey reports whether key starts a character search (f/F/t/T).
@@ -234,25 +233,11 @@ func startCharSearch(cs *charSearchState, editor Editor, searchType rune) {
 }
 
 // repeatCharSearch repeats (reverse=false) or reverses (reverse=true) the last
-// character search shared through cs.
+// character search shared through cs. Without one it does nothing.
 func repeatCharSearch(cs *charSearchState, editor Editor, buffer Buffer, count int, reverse bool) {
-	last := *cs.last
-	if last.searchType == 0 || last.char == 0 {
+	searchType, char, err := cs.repeated(reverse)
+	if err != nil {
 		return
-	}
-
-	searchType := last.searchType
-	if reverse {
-		switch last.searchType {
-		case 'f':
-			searchType = 'F'
-		case 'F':
-			searchType = 'f'
-		case 't':
-			searchType = 'T'
-		case 'T':
-			searchType = 't'
-		}
 	}
 
 	// For t/T the cursor sits one col before/after the matched char. Nudge it
@@ -269,7 +254,7 @@ func repeatCharSearch(cs *charSearchState, editor Editor, buffer Buffer, count i
 		buffer.SetCursor(cursor)
 	}
 
-	if err := performCharSearch(buffer, searchType, last.char, count); err != nil {
+	if err := performCharSearch(buffer, searchType, char, count); err != nil {
 		buffer.SetCursor(original) // undo the nudge if the search found nothing
 		editor.DispatchError(ErrCharNotFoundId, err)
 	}

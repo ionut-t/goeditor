@@ -191,15 +191,13 @@ func (m *normalMode) handleCharSearchKey(editor Editor, buffer Buffer, key KeyEv
 		op := operatorFor(m.cmd.op)
 		m.cmd.op = 0
 
-		if op != opNone {
-			// Record the search so ;/, (and d;/d,) can repeat it later.
-			m.charSearch.record(key.Rune)
-			err := handleCharSearchOperator(editor, buffer, op, m.charSearch.searchType, key.Rune, count, false)
-			if err != nil {
-				m.clearPendingState(editor)
-			}
-			return err
+		// Record the search so ;/, (and d;/d,) can repeat it later.
+		m.charSearch.record(key.Rune)
+		err := handleCharSearchOperator(editor, buffer, op, m.charSearch.searchType, key.Rune, count, false)
+		if err != nil {
+			m.clearPendingState(editor)
 		}
+		return err
 	}
 
 	// A case operator: gUfx, g~2tx, ...
@@ -238,7 +236,7 @@ func (m *normalMode) handleReplaceKey(editor Editor, buffer Buffer, key KeyEvent
 		return nil
 	}
 
-	replaced, err := replaceCharUnderCursor(editor, buffer, key.Rune, count)
+	replaced, err := replaceCharUnderCursor(buffer, key.Rune, count)
 	m.keepColumn = !replaced
 	return err
 }
@@ -354,7 +352,7 @@ func (m *normalMode) handleGKey(editor Editor, buffer Buffer, key KeyEvent) *Edi
 		if !editor.GetState().WithInsertMode {
 			return nil
 		}
-		if err := joinLines(editor, buffer, gCount, false); err != nil {
+		if err := joinLines(buffer, gCount, false); err != nil {
 			return err
 		}
 		// As after J, j and k go back to the column the cursor ends on.
@@ -597,14 +595,6 @@ func (m *normalMode) handlePendingOperator(editor Editor, buffer Buffer, key Key
 	opKey := m.cmd.op
 
 	op := operatorFor(opKey)
-	if op == opNone {
-		m.cmd.op = 0
-		m.cmd.modifier = 0
-		return &EditorError{
-			id:  ErrNoPendingOperationId,
-			err: ErrNoPendingOperation,
-		}
-	}
 
 	if key.Key == KeyEscape {
 		m.clearPendingState(editor)
@@ -670,7 +660,6 @@ func (m *normalMode) handlePendingOperator(editor Editor, buffer Buffer, key Key
 // count levels out (d2i() and makes i" take the quotes (d2i"); ip/ap ignore it.
 func (m *normalMode) handleTextObject(editor Editor, buffer Buffer, key KeyEvent, op operator, count int) *EditorError {
 	var err *EditorError
-	actionTaken := false
 
 	modifier := m.cmd.modifier
 	m.cmd.modifier = 0
@@ -684,54 +673,38 @@ func (m *normalMode) handleTextObject(editor Editor, buffer Buffer, key KeyEvent
 			cls = bigWordClass
 		}
 		err = applyWordTextObject(editor, buffer, op, modifier, count, cls)
-		actionTaken = true
 	case 'p': // ip or ap = inside/around paragraph
 		switch op {
 		case opYank:
 			err = yankParagraphTextObject(editor, buffer, modifier)
-			actionTaken = true
 		case opDelete:
 			err = deleteParagraphTextObject(editor, buffer, modifier)
-			actionTaken = true
 		case opChange:
 			err = changeParagraphTextObject(editor, buffer, modifier)
-			actionTaken = true
 		}
 	case '"', '\'', '`': // i"/a", i'/a', i`/a` = inside/around quote
 		err = applyQuoteOp(editor, buffer, modifier, key.Rune, op, count)
-		actionTaken = true
 	case 'q': // iq/aq = inside/around any quote (", ', `)
 		err = applyAnyQuoteOp(editor, buffer, modifier, op, count)
-		actionTaken = true
 	case '(', ')': // i(/a(, i)/a) = inside/around parentheses
 		err = applyBracketOp(editor, buffer, modifier, '(', ')', op, count)
-		actionTaken = true
 	case 'b': // ib/ab = inside/around nearest bracket of any type (()/[]/{}/)
 		err = applyAnyBracketOp(editor, buffer, modifier, op, count)
-		actionTaken = true
 	case '[', ']': // i[/a[, i]/a] = inside/around square brackets
 		err = applyBracketOp(editor, buffer, modifier, '[', ']', op, count)
-		actionTaken = true
 	case '{', '}', 'B': // i{/a{, i}/a}, iB/aB = inside/around curly braces
 		err = applyBracketOp(editor, buffer, modifier, '{', '}', op, count)
-		actionTaken = true
 	case '<', '>': // i</a<, i>/a> = inside/around angle brackets
 		err = applyBracketOp(editor, buffer, modifier, '<', '>', op, count)
-		actionTaken = true
 	default:
 		editor.DispatchError(ErrInvalidMotionId, fmt.Errorf("invalid text object '%c' after '%c'", key.Rune, modifier))
-		actionTaken = true
 	}
 
 	if err != nil {
 		return err
 	}
 
-	if actionTaken {
-		editor.UpdateCommand("")
-		return nil
-	}
-
+	editor.UpdateCommand("")
 	return nil
 }
 
@@ -1222,7 +1195,7 @@ func (m *normalMode) handleBaseKey(editor Editor, buffer Buffer, key KeyEvent) *
 		skipCursorUpdate = true
 
 	case key.Rune == 'J': // Join lines
-		err = joinLines(editor, buffer, count, true)
+		err = joinLines(buffer, count, true)
 		skipCursorUpdate = true
 
 	case key.Rune == 'C': // Change to end of line (equivalent to c$)
@@ -1330,10 +1303,6 @@ func (m *normalMode) handleBaseKey(editor Editor, buffer Buffer, key KeyEvent) *
 		buffer.SetCursor(cursor) // Update the buffer's cursor state
 
 		// Don't return boundary errors to the editor loop
-		if err != nil && !boundaryErr {
-			return err // Return actual errors (e.g., from delete/insert)
-		}
-
 		return nil
 	}
 

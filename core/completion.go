@@ -134,12 +134,11 @@ func (e *editor) InsertCompletion(completion Completion) error {
 	// Delete the word fragment before the cursor.
 	if wordBefore > 0 {
 		deleteStart := pos.Col - wordBefore
-		if deleteStart >= 0 {
-			if err := e.buffer.DeleteRunesAt(pos.Row, deleteStart, wordBefore); err != nil {
-				return err
-			}
-			cursor.Position.Col = deleteStart
+		if err := e.buffer.DeleteRunesAt(pos.Row, deleteStart, wordBefore); err != nil {
+			return err
 		}
+
+		cursor.Position.Col = deleteStart
 	}
 
 	// Insert completion text.
