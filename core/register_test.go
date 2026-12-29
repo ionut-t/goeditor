@@ -183,6 +183,7 @@ func TestRegisterRulesMatchVim(t *testing.T) {
 
 		// A yank over an empty range empties the register.
 		{name: "yy then y0", keys: "yyy0", regs: regs{}},
+		{name: "yy then y0p", keys: "yyy0p", text: new(registerBuf), regs: regs{}}, // puts nothing, no E353
 
 		// A charwise register can end in a line break.
 		{name: "v$y", keys: "v$y", regs: regs{v("aa bb\n"), v("aa bb\n")}},
@@ -431,6 +432,21 @@ func TestFailedDeleteKeepsRegisters(t *testing.T) {
 			assert.Equal(t, registerBuf, content(e))
 			assert.Empty(t, cb.writes)
 			assert.Equal(t, [6]string{}, registersOf(e))
+		})
+	}
+}
+
+// TestVisualPutRejectedInsert checks that visual p and P report a put the
+// buffer refuses as ErrFailedToPaste, as a host's own Editor does.
+func TestVisualPutRejectedInsert(t *testing.T) {
+	for _, keys := range []string{"yiwwviwp", "yiwwviwP", "yyjVp", "yyjVP"} {
+		t.Run(keys, func(t *testing.T) {
+			e := New(nil)
+			e.SetBuffer(failingInsertBuffer{NewBufferFromBytes([]byte(registerBuf))})
+			err := lastKeyErr(t, e, keys)
+			require.NotNil(t, err)
+			assert.Equal(t, ErrFailedToPasteId, err.ID())
+			assert.ErrorIs(t, err, errInsertFailed)
 		})
 	}
 }

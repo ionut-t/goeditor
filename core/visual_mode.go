@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"unicode/utf8"
 )
@@ -337,12 +338,17 @@ func (m *visualMode) handleAction(editor Editor, buffer Buffer, key KeyEvent, co
 		// The register is read before the selection is deleted: p stores
 		// the deleted text by the delete rules (so "" and the clipboard get
 		// it and "0 keeps the yank), P stores nothing (Vim 9's v_P). With
-		// nothing to put, the selection is still deleted, as in Vim.
+		// nothing to put, the selection is still deleted, as in Vim; a
+		// clipboard that can't be read changes nothing.
 		if !state.WithInsertMode {
 			return true, nil
 		}
 
 		r, readErr := readPutRegister(editor)
+		if readErr != nil && !errors.Is(readErr, ErrNothingInRegister) {
+			return true, readErr
+		}
+
 		if tooLong := repeatLimit(utf8.RuneCountInString(r.text), count); tooLong != nil {
 			return true, tooLong // nothing changes; the selection stays
 		}
@@ -491,7 +497,10 @@ func readPutRegister(editor Editor) (register, *EditorError) {
 // register with PasteBefore (PasteAfter for putAfter) instead.
 func putRegister(editor Editor, r register, place putPlace, count int) (string, *EditorError) {
 	if p, ok := editor.(paster); ok {
-		return r.text, p.put(r, place, count)
+		if err := p.put(r, place, count); err != nil {
+			return "", &EditorError{id: ErrFailedToPasteId, err: err}
+		}
+		return r.text, nil
 	}
 	paste := editor.PasteBefore
 	if place == putAfter {

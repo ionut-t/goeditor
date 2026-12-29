@@ -807,13 +807,8 @@ func TestVisualPutCount(t *testing.T) {
 	}
 }
 
-type failClipboard struct{}
-
-func (failClipboard) Write(string) error    { return nil }
-func (failClipboard) Read() (string, error) { return "", errors.New("no clipboard") }
-
-// TestPasteWithoutClipboard checks p and P when the clipboard can't be read,
-// or there is none. Vim (nothing in the register, E353) still deletes a visual
+// TestPasteWithoutClipboard checks p and P with no clipboard and nothing
+// yanked. Vim (nothing in the register, E353) still deletes a visual
 // selection, leaves the cursor on a character, and j then uses the column it
 // ends on. Expected values are from Vim 9.2.
 func TestPasteWithoutClipboard(t *testing.T) {
@@ -837,30 +832,58 @@ func TestPasteWithoutClipboard(t *testing.T) {
 		{"normal p", "lllp", text, Position{0, 3}, Position{1, 3}},
 		{"normal P", "lllP", text, Position{0, 3}, Position{1, 3}},
 	}
-	clipboards := []struct {
-		name string
-		cb   Clipboard
-	}{
-		{"failing", failClipboard{}},
-		{"nil", nil},
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := New(nil)
+			e.SetContent([]byte(text))
+			var err *EditorError
+			for _, r := range tt.keys {
+				err = e.HandleKey(KeyEvent{Rune: r})
+			}
+			require.NotNil(t, err)
+			assert.Equal(t, ErrFailedToPasteId, err.ID())
+			assert.ErrorIs(t, err, ErrNothingInRegister)
+			assert.True(t, e.IsNormalMode())
+			assert.Equal(t, tt.text, content(e))
+			assert.Equal(t, tt.want, cursorPos(e))
+			keys(e, 'j')
+			assert.Equal(t, tt.afterJ, cursorPos(e))
+		})
 	}
-	for _, c := range clipboards {
-		for _, tt := range tests {
-			t.Run(c.name+"/"+tt.name, func(t *testing.T) {
-				e := New(c.cb)
-				e.SetContent([]byte(text))
-				var err *EditorError
-				for _, r := range tt.keys {
-					err = e.HandleKey(KeyEvent{Rune: r})
-				}
-				require.NotNil(t, err)
-				assert.Equal(t, ErrFailedToPasteId, err.ID())
-				assert.True(t, e.IsNormalMode())
-				assert.Equal(t, tt.text, content(e))
-				assert.Equal(t, tt.want, cursorPos(e))
-				keys(e, 'j')
-				assert.Equal(t, tt.afterJ, cursorPos(e))
-			})
-		}
+}
+
+var errClipboardRead = errors.New("clipboard read failed")
+
+// failReadClipboard is a testClipboard that can't be read.
+type failReadClipboard struct{ testClipboard }
+
+func (c *failReadClipboard) Read() (string, error) { return "", errClipboardRead }
+
+// TestPasteUnreadableClipboard checks that p and P, in every mode, change
+// nothing when the clipboard can't be read: unlike an empty register, the
+// selection isn't deleted, so nothing is lost and the clipboard isn't
+// overwritten.
+func TestPasteUnreadableClipboard(t *testing.T) {
+	const text = "hello world\nsecond line"
+	for _, tt := range []struct {
+		keys string
+		mode Mode // the selection stays
+	}{
+		{"lllp", NormalMode}, {"lllP", NormalMode},
+		{"$vp", VisualMode}, {"$vP", VisualMode}, {"vjp", VisualMode},
+		{"Vp", VisualLineMode}, {"VP", VisualLineMode}, {"Vjp", VisualLineMode},
+	} {
+		t.Run(tt.keys, func(t *testing.T) {
+			cb := &failReadClipboard{}
+			e := New(cb)
+			e.SetContent([]byte(text))
+			err := lastKeyErr(t, e, tt.keys)
+			require.NotNil(t, err)
+			assert.Equal(t, ErrFailedToPasteId, err.ID())
+			assert.ErrorIs(t, err, errClipboardRead)
+			assert.Equal(t, text, content(e))
+			assert.Empty(t, cb.writes)
+			assert.Equal(t, tt.mode, e.GetState().Mode)
+		})
 	}
 }

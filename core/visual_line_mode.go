@@ -3,6 +3,7 @@ package core
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"unicode/utf8"
 )
@@ -223,12 +224,16 @@ func (m *visualLineMode) handleAction(editor Editor, buffer Buffer, key KeyEvent
 
 	case 'p', 'P':
 		// As in visual mode: the register is read first, p stores the
-		// deleted lines and P stores nothing, and with nothing to put the
-		// lines are still deleted.
+		// deleted lines and P stores nothing, with nothing to put the lines
+		// are still deleted, and a clipboard that can't be read changes
+		// nothing.
 		if !state.WithInsertMode {
 			return true, nil
 		}
 		r, readErr := readPutRegister(editor)
+		if readErr != nil && !errors.Is(readErr, ErrNothingInRegister) {
+			return true, readErr
+		}
 		pasted := r.text // as read: asLines can add a line break
 		r = asLines(r)
 		if tooLong := repeatLimit(utf8.RuneCountInString(r.text), count); tooLong != nil {
