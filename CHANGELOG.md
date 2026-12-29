@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.27.0](https://github.com/ionut-t/goeditor/compare/v0.26.1...v0.27.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** State.YankSelection is replaced by State.YankHighlight (read its Type, Start, and End fields); Editor.Copy is removed (send yy or visual-mode y through HandleKey instead).
+
+### Features
+
+* **core:** add a register store with Vim's register rules ([#178](https://github.com/ionut-t/goeditor/issues/178)) ([33fe480](https://github.com/ionut-t/goeditor/commit/33fe480e948e7eccc0edb49aaf8919ec4a2038cc))
+
+
+### Bug Fixes
+
+* **core:** keep the visual anchor inside the text ([#183](https://github.com/ionut-t/goeditor/issues/183)) ([8298f4f](https://github.com/ionut-t/goeditor/commit/8298f4ffbec070fd996bd9383176b7887599bb36))
+
+
+### Code Refactoring
+
+* **core:** give yanks explicit ranges ([c0f6721](https://github.com/ionut-t/goeditor/commit/c0f6721b298a8c9df02ebec29bd16c5419332726))
+
 ## [0.26.1](https://github.com/ionut-t/goeditor/compare/v0.26.0...v0.26.1) (2026-12-03)
 
 
