@@ -163,7 +163,7 @@ func getCompletions(ctx core.CompletionContext) []core.Completion {
 		}
 	}
 
-	// Limit to top 10
+	// Keep the first 10
 	if len(completions) > 10 {
 		completions = completions[:10]
 	}
@@ -193,11 +193,13 @@ func getLastSQLKeyword(text string) string {
 // getLastWord extracts the last word from the text (partial word being typed)
 func getLastWord(text string) string {
 	words := strings.FieldsFunc(text, func(r rune) bool {
-		return r == ' ' || r == '(' || r == ',' || r == '\t' || r == '\n'
+		return r == ' ' || r == '(' || r == ',' || r == '\t'
 	})
+
 	if len(words) > 0 {
-		return strings.ToLower(words[len(words)-1])
+		return words[len(words)-1]
 	}
+
 	return ""
 }
 
