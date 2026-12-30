@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -66,11 +65,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case editor.DeleteMsg:
 		return m, m.editor.DispatchMessage(fmt.Sprintf("%d bytes deleted", len(msg.Content)), messageDuration)
-
-	case editor.SearchResultsMsg:
-		if len(msg.Positions) == 0 {
-			return m, m.editor.DispatchError(errors.New("no search results"), messageDuration)
-		}
 
 	case editor.SaveMsg:
 		// The file is already written (doc.write); a failed write comes as
@@ -162,7 +156,6 @@ func main() {
 	_, err := p.Run()
 	if err != nil {
 		log.Fatalf("Error running Bubble Tea program: %v", err)
-		os.Exit(1)
 	}
 }
 
