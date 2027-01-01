@@ -601,14 +601,14 @@ func TestSearchHighlightSpan(t *testing.T) {
 	m.editor.ExecuteSearch("ćeć", core.SearchOptions{Wrap: true})
 	var cols []int
 	for col := range 7 {
-		if m.isPositionInSearchResult(core.Position{Row: 0, Col: col}, col) {
+		if m.overlapsSearchResult(core.Position{Row: 0, Col: col}, 1) {
 			cols = append(cols, col)
 		}
 	}
 	assert.Equal(t, []int{2, 3, 4}, cols)
 
 	require.Nil(t, m.editor.GetBuffer().DeleteRunesAt(0, 3, 1))
-	assert.False(t, m.isPositionInSearchResult(core.Position{Row: 0, Col: 2}, 2))
+	assert.False(t, m.overlapsSearchResult(core.Position{Row: 0, Col: 2}, 1))
 }
 
 // TestSelectionStyleLayersOverText checks that everything SelectionStyle and
