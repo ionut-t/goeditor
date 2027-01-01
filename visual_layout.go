@@ -142,9 +142,10 @@ func (m *Model) calculateLineNumberWidth(totalLines int) int {
 	return min(lineNumWidth, 10)
 }
 
-// isPositionInSearchResult checks if a position is part of a search result
+// overlapsSearchResult checks if any of the length runes from pos is part of a
+// search result.
 // Uses binary search for O(log n) performance instead of O(n)
-func (m *Model) isPositionInSearchResult(pos core.Position, col int) bool {
+func (m *Model) overlapsSearchResult(pos core.Position, length int) bool {
 	searchTerm := m.editor.GetState().SearchQuery.Term
 	if searchTerm == "" {
 		return false
@@ -170,7 +171,7 @@ func (m *Model) isPositionInSearchResult(pos core.Position, col int) bool {
 
 	// Check all results on the same row (usually very few)
 	for i := left; i < len(results) && results[i].Row == pos.Row; i++ {
-		if col >= results[i].Col && col < results[i].Col+termLen {
+		if pos.Col < results[i].Col+termLen && results[i].Col < pos.Col+length {
 			return true
 		}
 	}
@@ -1028,12 +1029,12 @@ func (m *Model) renderSegment(
 			wordEnd = charIdx + word.length
 		}
 
-		isSearchResult := m.isPositionInSearchResult(currentBufferPos, currentLogicalCharCol)
+		graphemeStr, graphemeWidth, runesConsumed := nextGrapheme(segmentRunes, charIdx, currentVisualCol)
 
 		// A search match keeps its own style, inside a selection and on the
 		// current line, and a highlighted word wins over syntax.
 		style := lipgloss.NewStyle()
-		if isSearchResult {
+		if m.overlapsSearchResult(currentBufferPos, runesConsumed) {
 			style = m.theme.SearchHighlightStyle
 		} else {
 			if word.length > 0 {
@@ -1051,7 +1052,6 @@ func (m *Model) renderSegment(
 			}
 		}
 
-		graphemeStr, graphemeWidth, runesConsumed := nextGrapheme(segmentRunes, charIdx, currentVisualCol)
 		m.writeGrapheme(&styledSegment, graphemeStr, graphemeWidth, style, currentVisualCol == cursorCol)
 
 		currentVisualCol += graphemeWidth

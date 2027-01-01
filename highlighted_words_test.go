@@ -1,6 +1,7 @@
 package goeditor
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -133,6 +134,41 @@ func TestSearchMatchOverHighlightedWord(t *testing.T) {
 	}
 }
 
+// TestSearchMatchInsideGrapheme checks that a search match on any part of a
+// character of several runes styles the whole character, as Vim does for a
+// combining mark, on a highlighted word and on plain text.
+func TestSearchMatchInsideGrapheme(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		text   string
+		search string
+		want   string // the character drawn in SearchHighlightStyle
+	}{
+		{"start of a zwj sequence", "👩\u200d💻", "👩", "👩\u200d💻"},
+		{"end of a zwj sequence", "👩\u200d💻", "💻", "👩\u200d💻"},
+		{"combining mark", "cafe\u0301", "\u0301", "e\u0301"},
+	} {
+		for _, word := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/word=%t", tt.name, word), func(t *testing.T) {
+				m, _ := newCursorTestModel(20, 6, false, false)
+				if word {
+					m.SetHighlightedWords(map[string]lipgloss.Style{tt.text: lipgloss.NewStyle().Bold(true)})
+				}
+				m.SetContent(tt.text + " x\n-")
+				require.NoError(t, m.SetCursorPosition(1, 0))
+				m = typeText("/" + tt.search)(m)
+				m = pressSpecial(tea.KeyEnter)(m)
+				m = typeText("G")(m)
+
+				row := strings.Split(m.viewport.GetContent(), "\n")[0]
+				assert.Equal(t, tt.text+" x", strings.TrimRight(ansi.Strip(row), " "))
+				assert.Contains(t, row, m.theme.SearchHighlightStyle.Render(tt.want))
+				assert.Equal(t, 1, strings.Count(row, sgrFg(m.theme.SearchHighlightStyle.GetForeground())), "characters in the search style")
+			})
+		}
+	}
+}
+
 // TestHighlightedWordGraphemeWidth checks that a highlighted word is drawn by
 // grapheme, as wide as the layout makes it, so the row fits the viewport and
 // the cursor after the word is drawn.
@@ -150,7 +186,8 @@ func TestHighlightedWordGraphemeWidth(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m, _ := newCursorTestModel(20, 6, false, false)
-			m.SetHighlightedWords(map[string]lipgloss.Style{tt.word: lipgloss.NewStyle().Bold(true)})
+			style := lipgloss.NewStyle().Bold(true)
+			m.SetHighlightedWords(map[string]lipgloss.Style{tt.word: style})
 			m.SetContent(tt.word + " x")
 			require.NoError(t, m.SetCursorPosition(0, len([]rune(tt.word))+1))
 
@@ -159,9 +196,10 @@ func TestHighlightedWordGraphemeWidth(t *testing.T) {
 			assert.Equal(t, tt.word+" x", strings.TrimRight(ansi.Strip(rows[0]), " "))
 			assert.Equal(t, 20, ansi.StringWidth(rows[0]))
 
-			// No escape sequence splits a grapheme.
+			// Every grapheme is drawn whole, in the word's style.
+			style = style.Background(m.theme.CurrentLineStyle.GetBackground())
 			for gr := uniseg.NewGraphemes(tt.word); gr.Next(); {
-				assert.Contains(t, rows[0], gr.Str())
+				assert.Contains(t, rows[0], style.Render(gr.Str()))
 			}
 		})
 	}
