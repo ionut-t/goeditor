@@ -608,252 +608,6 @@ func (m *Model) calculateVisualMetrics() {
 	m.cursorAbsoluteVisualRow = absoluteTargetVisualRow
 }
 
-// renderVisibleSliceDefault renders the calculated slice of the visual layout to the viewport.
-func (m *Model) renderVisibleSliceDefault() {
-	state := m.editor.GetState()
-	allLogicalLines := m.bufferLines()
-
-	selectionStyle := m.theme.SelectionStyle
-	searchHighlightStyle := m.theme.SearchHighlightStyle
-
-	// Check if we're highlighting a yank operation
-	if state.YankHighlight.Type != core.SelectionNone {
-		selectionStyle = m.theme.HighlightYankStyle
-	}
-
-	lineNumWidth := m.calculateLineNumberWidth(len(allLogicalLines))
-
-	var contentBuilder strings.Builder
-	renderedDisplayLineCount := 0
-
-	// Rows past the end of the buffer (after zz near the end, say) are left to
-	// the filler rows below, so this is not clamped to the layout height.
-	startRenderVisualRow := max(0, m.currentVisualTopLine)
-	if m.fullVisualLayoutHeight == 0 {
-		startRenderVisualRow = 0
-	}
-
-	endRenderVisualRow := startRenderVisualRow + m.viewport.Height()
-
-	targetVisualRowInSlice := -1
-	if m.cursorAbsoluteVisualRow >= startRenderVisualRow && m.cursorAbsoluteVisualRow < endRenderVisualRow {
-		targetVisualRowInSlice = m.cursorAbsoluteVisualRow - startRenderVisualRow
-	}
-
-	targetScreenColForCursor := m.cursorScreenCol(lineNumWidth)
-
-	clampedCursorRowForLineNumbers := m.clampCursorRow(m.editor.GetBuffer().GetCursor().Position.Row, len(allLogicalLines))
-
-	for absVisRowIdxToRender := startRenderVisualRow; absVisRowIdxToRender < endRenderVisualRow; absVisRowIdxToRender++ {
-		// Convert absolute visual row to cache-relative index
-		cacheIdx := absVisRowIdxToRender - m.visualLayoutCacheStartVisualRow
-		if cacheIdx < 0 || cacheIdx >= len(m.visualLayoutCache) {
-			break
-		}
-		vli := m.visualLayoutCache[cacheIdx]
-		currentSliceRow := renderedDisplayLineCount
-
-		if m.showLineNumbers {
-			lineNumStr := ""
-			currentLineNumberStyle := m.theme.LineNumberStyle
-			if vli.IsFirstSegment {
-				if state.RelativeNumbers && !m.disableVimMode && vli.LogicalRow != clampedCursorRowForLineNumbers {
-					relNum := vli.LogicalRow - clampedCursorRowForLineNumbers
-					if relNum < 0 {
-						relNum = -relNum
-					}
-					lineNumStr = strconv.Itoa(relNum)
-				} else {
-					lineNumStr = strconv.Itoa(vli.LogicalRow + 1)
-				}
-				if vli.LogicalRow == clampedCursorRowForLineNumbers {
-					currentLineNumberStyle = m.theme.CurrentLineNumberStyle
-				}
-			}
-			contentBuilder.WriteString(currentLineNumberStyle.Width(lineNumWidth-1).Render(lineNumStr) + " ")
-		}
-
-		segmentRunes := []rune(vli.Content)
-		styledSegment := strings.Builder{}
-		currentVisualCol := 0
-
-		charIdx := 0
-		segmentLen := len(segmentRunes)
-
-		// Check if this is the current line for background highlighting
-		isCurrentLine := vli.LogicalRow == clampedCursorRowForLineNumbers
-		var currentLineBackground color.Color
-		if isCurrentLine {
-			currentLineBackground = m.theme.CurrentLineStyle.GetBackground()
-		}
-
-		for charIdx < segmentLen {
-			currentLogicalCharCol := vli.LogicalStartCol + charIdx
-			currentBufferPos := core.Position{Row: vli.LogicalRow, Col: currentLogicalCharCol}
-
-			isSearchResult := m.isPositionInSearchResult(currentBufferPos, currentLogicalCharCol)
-
-			baseCharStyle := lipgloss.NewStyle()
-
-			// Apply current line background if this is the cursor line
-			if isCurrentLine {
-				baseCharStyle = baseCharStyle.Background(currentLineBackground)
-			}
-
-			var charsToAdvance int
-
-			bestMatch := m.findHighlightedWordMatch(segmentRunes, charIdx)
-			bestMatchLen := bestMatch.length
-			bestMatchStyle := bestMatch.style
-
-			if bestMatchLen > 0 {
-				for k := range bestMatchLen {
-					idxInSegment := charIdx + k
-					chRuneToStyle := segmentRunes[idxInSegment]
-					logicalColForStyledChar := vli.LogicalStartCol + idxInSegment
-					posForStyledChar := core.Position{Row: vli.LogicalRow, Col: logicalColForStyledChar}
-
-					charSpecificRenderStyle := bestMatchStyle
-
-					// Apply current line background to highlighted words
-					if isCurrentLine {
-						charSpecificRenderStyle = charSpecificRenderStyle.Background(currentLineBackground)
-					}
-
-					selectionStatus := m.editor.GetSelectionStatus(posForStyledChar)
-					if selectionStatus != core.SelectionNone {
-						charSpecificRenderStyle = charSpecificRenderStyle.Background(selectionStyle.GetBackground())
-					}
-
-					currentScreenColForChar := lineNumWidth + currentVisualCol
-					isCursorOnThisChar := (currentSliceRow == targetVisualRowInSlice && currentScreenColForChar == targetScreenColForCursor)
-
-					charWidth := getRuneVisualWidth(chRuneToStyle)
-					if chRuneToStyle == '\t' {
-						charWidth = tabWidth - currentVisualCol%tabWidth
-					}
-					m.writeGrapheme(&styledSegment, string(chRuneToStyle), charWidth, charSpecificRenderStyle,
-						isCursorOnThisChar && m.isFocused && m.cursorVisible)
-					currentVisualCol += charWidth
-				}
-				charsToAdvance = bestMatchLen
-			} else {
-				// Get the next grapheme cluster using centralised helper
-				graphemeStr, graphemeWidth, runesConsumed := nextGrapheme(segmentRunes, charIdx, currentVisualCol)
-				charsToAdvance = runesConsumed
-
-				selectionStatus := m.editor.GetSelectionStatus(currentBufferPos)
-				if selectionStatus != core.SelectionNone {
-					baseCharStyle = selectionStyle
-				}
-
-				if isSearchResult {
-					baseCharStyle = searchHighlightStyle
-				}
-
-				currentScreenColForChar := lineNumWidth + currentVisualCol
-				isCursorOnChar := (currentSliceRow == targetVisualRowInSlice && currentScreenColForChar == targetScreenColForCursor)
-
-				m.writeGrapheme(&styledSegment, graphemeStr, graphemeWidth, baseCharStyle,
-					isCursorOnChar && m.isFocused && m.cursorVisible)
-				currentVisualCol += graphemeWidth
-			}
-			charIdx += charsToAdvance
-		}
-		contentBuilder.WriteString(styledSegment.String())
-
-		isCursorAfterSegmentEnd := (currentSliceRow == targetVisualRowInSlice && (lineNumWidth+currentVisualCol) == targetScreenColForCursor)
-		isCursorAtLogicalEndOfLineAndThisIsLastSegment := false
-		if currentSliceRow == targetVisualRowInSlice && vli.LogicalRow == clampedCursorRowForLineNumbers {
-			logicalLineLen := 0
-			if vli.LogicalRow >= 0 && vli.LogicalRow < len(allLogicalLines) {
-				logicalLineLen = len([]rune(allLogicalLines[vli.LogicalRow]))
-			}
-
-			if m.clampedCursorLogicalCol == logicalLineLen && (vli.LogicalStartCol+len(segmentRunes) == logicalLineLen) {
-				isCursorAtLogicalEndOfLineAndThisIsLastSegment = true
-			}
-		}
-
-		cursorWidth := 0
-		if m.isFocused && (isCursorAfterSegmentEnd || isCursorAtLogicalEndOfLineAndThisIsLastSegment) {
-			cursorBlockPos := core.Position{Row: clampedCursorRowForLineNumbers, Col: m.clampedCursorLogicalCol}
-			cursorBlockSelectionStatus := m.editor.GetSelectionStatus(cursorBlockPos)
-
-			baseStyleForCursorBlock := lipgloss.NewStyle()
-
-			// Apply current line style if this is the cursor line
-			if vli.LogicalRow == clampedCursorRowForLineNumbers {
-				baseStyleForCursorBlock = m.theme.CurrentLineStyle
-			}
-
-			if cursorBlockSelectionStatus != core.SelectionNone {
-				baseStyleForCursorBlock = selectionStyle
-			}
-
-			if m.cursorVisible {
-				contentBuilder.WriteString(baseStyleForCursorBlock.Render(m.getCursorStyles().Render(" ")))
-				cursorWidth = 1
-			}
-
-		}
-
-		// Fill remaining width with current line style if this is the cursor line
-		if vli.LogicalRow == clampedCursorRowForLineNumbers {
-			segmentWidth := getVisualWidth(vli.Content)
-			usedWidth := lineNumWidth + segmentWidth + cursorWidth
-			remainingWidth := m.viewport.Width() - usedWidth
-			if remainingWidth > 0 {
-				contentBuilder.WriteString(m.theme.CurrentLineStyle.Render(strings.Repeat(" ", remainingWidth)))
-			}
-		}
-
-		contentBuilder.WriteString("\n")
-		renderedDisplayLineCount++
-	}
-
-	for renderedDisplayLineCount < m.viewport.Height() {
-		tildeStyle := m.theme.LineNumberStyle
-		if m.showLineNumbers && m.showTildeIndicator {
-			contentBuilder.WriteString(tildeStyle.Width(lineNumWidth-1).Render("~") + " ")
-		}
-		if renderedDisplayLineCount == targetVisualRowInSlice {
-			m.writeCursorOnFillerRow(&contentBuilder, lineNumWidth)
-		}
-		contentBuilder.WriteString("\n")
-		renderedDisplayLineCount++
-	}
-
-	finalContentSlice := strings.TrimSuffix(contentBuilder.String(), "\n")
-
-	if m.placeholder != "" && m.IsEmpty() {
-		placeholderRunes := []rune(m.placeholder)
-		styledPlaceholder := strings.Builder{}
-
-		lineNumWidth := m.calculateLineNumberWidth(1)
-		if m.showLineNumbers {
-			lineNumStr := "1"
-			lineNumStyle := m.theme.LineNumberStyle
-			if m.theme.CurrentLineNumberStyle.String() != "" {
-				lineNumStyle = m.theme.CurrentLineNumberStyle
-			}
-			styledPlaceholder.WriteString(lineNumStyle.Width(lineNumWidth-1).Render(lineNumStr) + " ")
-		}
-
-		for i, r := range placeholderRunes {
-			if i == 0 && m.isFocused && m.cursorVisible {
-				styledPlaceholder.WriteString(m.getCursorStyles().Foreground(m.theme.PlaceholderStyle.GetForeground()).Render(string(r)))
-			} else {
-				styledPlaceholder.WriteString(m.theme.PlaceholderStyle.Render(string(r)))
-			}
-		}
-
-		finalContentSlice = styledPlaceholder.String()
-	}
-
-	m.viewport.SetContent(finalContentSlice)
-}
-
 // writeGrapheme writes one grapheme in style, or in the cursor style when
 // cursorOn is set. A tab is written as the width spaces the layout gives it,
 // since lipgloss would turn it into 4 spaces wherever it is. The cursor on a
@@ -917,15 +671,6 @@ func (m *Model) tabCursorOnLastCell() bool {
 		return cursor.Row > anchor.Row || (cursor.Row == anchor.Row && cursor.Col > anchor.Col)
 	default:
 		return true
-	}
-}
-
-// renderVisibleSlice renders the visible slice of the visual layout.
-func (m *Model) renderVisibleSlice() {
-	if m.highlighter != nil {
-		m.renderVisibleSliceWithSyntax()
-	} else {
-		m.renderVisibleSliceDefault()
 	}
 }
 
@@ -1078,13 +823,12 @@ func (m *Model) getCursorStyles() lipgloss.Style {
 	}
 }
 
-// renderVisibleSliceWithSyntax is the modified version of renderVisibleSlice with syntax highlighting support
-func (m *Model) renderVisibleSliceWithSyntax() {
+// renderVisibleSlice renders the visible slice of the visual layout to the viewport.
+func (m *Model) renderVisibleSlice() {
 	state := m.editor.GetState()
 	allLogicalLines := m.bufferLines()
 
 	selectionStyle := m.theme.SelectionStyle
-	searchHighlightStyle := m.theme.SearchHighlightStyle
 
 	// Check if we're highlighting a yank operation
 	if state.YankHighlight.Type != core.SelectionNone {
@@ -1140,7 +884,6 @@ func (m *Model) renderVisibleSliceWithSyntax() {
 		vli := m.visualLayoutCache[cacheIdx]
 		currentSliceRow := renderedDisplayLineCount
 
-		// Render line number
 		if m.showLineNumbers {
 			lineNumStr := ""
 			currentLineNumberStyle := m.theme.LineNumberStyle
@@ -1158,7 +901,8 @@ func (m *Model) renderVisibleSliceWithSyntax() {
 					currentLineNumberStyle = m.theme.CurrentLineNumberStyle
 				}
 			}
-			contentBuilder.WriteString(currentLineNumberStyle.Width(lineNumWidth-1).Render(lineNumStr) + " ")
+			contentBuilder.WriteString(currentLineNumberStyle.Width(lineNumWidth - 1).Render(lineNumStr))
+			contentBuilder.WriteString(" ")
 		}
 
 		// Get token positions for this line
@@ -1167,32 +911,11 @@ func (m *Model) renderVisibleSliceWithSyntax() {
 			tokenPositions = m.highlighter.GetTokenPositionsForLine(vli.LogicalRow)
 		}
 
-		// Render the segment
-		if len(tokenPositions) > 0 {
-			m.renderSegmentWithSyntax(
-				vli,
-				tokenPositions,
-				&contentBuilder,
-				currentSliceRow,
-				targetVisualRowInSlice,
-				targetScreenColForCursor,
-				lineNumWidth,
-				selectionStyle,
-				searchHighlightStyle,
-			)
-		} else {
-			// Fall back to original rendering logic (without syntax highlighting)
-			m.renderSegmentPlain(
-				vli,
-				&contentBuilder,
-				currentSliceRow,
-				targetVisualRowInSlice,
-				targetScreenColForCursor,
-				lineNumWidth,
-				selectionStyle,
-				searchHighlightStyle,
-			)
+		cursorCol := -1
+		if currentSliceRow == targetVisualRowInSlice && m.isFocused && m.cursorVisible {
+			cursorCol = targetScreenColForCursor - lineNumWidth
 		}
+		contentBuilder.WriteString(m.renderSegment(vli, tokenPositions, selectionStyle, cursorCol))
 
 		// Handle cursor at end of line
 		segmentVisualWidth := getVisualWidth(vli.Content)
@@ -1233,8 +956,7 @@ func (m *Model) renderVisibleSliceWithSyntax() {
 
 		// Fill remaining width with current line style if this is the cursor line
 		if vli.LogicalRow == clampedCursorRowForLineNumbers {
-			segmentWidth := getVisualWidth(vli.Content)
-			usedWidth := lineNumWidth + segmentWidth + cursorWidth
+			usedWidth := lineNumWidth + segmentVisualWidth + cursorWidth
 			remainingWidth := m.viewport.Width() - usedWidth
 			if remainingWidth > 0 {
 				contentBuilder.WriteString(m.theme.CurrentLineStyle.Render(strings.Repeat(" ", remainingWidth)))
@@ -1245,11 +967,11 @@ func (m *Model) renderVisibleSliceWithSyntax() {
 		renderedDisplayLineCount++
 	}
 
-	// Render empty lines with tildes
 	for renderedDisplayLineCount < m.viewport.Height() {
 		tildeStyle := m.theme.LineNumberStyle
 		if m.showLineNumbers && m.showTildeIndicator {
-			contentBuilder.WriteString(tildeStyle.Width(lineNumWidth-1).Render("~") + " ")
+			contentBuilder.WriteString(tildeStyle.Width(lineNumWidth - 1).Render("~"))
+			contentBuilder.WriteString(" ")
 		}
 		if renderedDisplayLineCount == targetVisualRowInSlice {
 			m.writeCursorOnFillerRow(&contentBuilder, lineNumWidth)
@@ -1260,7 +982,6 @@ func (m *Model) renderVisibleSliceWithSyntax() {
 
 	finalContentSlice := strings.TrimSuffix(contentBuilder.String(), "\n")
 
-	// Handle placeholder
 	if m.placeholder != "" && m.IsEmpty() {
 		placeholderRunes := []rune(m.placeholder)
 		styledPlaceholder := strings.Builder{}
@@ -1271,7 +992,8 @@ func (m *Model) renderVisibleSliceWithSyntax() {
 			if m.theme.CurrentLineNumberStyle.String() != "" {
 				lineNumStyle = m.theme.CurrentLineNumberStyle
 			}
-			styledPlaceholder.WriteString(lineNumStyle.Width(lineNumWidth-1).Render(lineNumStr) + " ")
+			styledPlaceholder.WriteString(lineNumStyle.Width(lineNumWidth - 1).Render(lineNumStr))
+			styledPlaceholder.WriteString(" ")
 		}
 
 		for i, r := range placeholderRunes {
@@ -1288,18 +1010,17 @@ func (m *Model) renderVisibleSliceWithSyntax() {
 	m.viewport.SetContent(finalContentSlice)
 }
 
-// renderSegment renders a segment with an optional base style provider
+// renderSegment renders one row of a line. tokenPositions are the line's
+// syntax tokens, empty without a highlighter. selectionStyle goes on top of
+// the text's own style: what it sets wins, and what it leaves unset, such as
+// a token's foreground, stays. cursorCol is the screen column of the cursor,
+// counted from the start of the text, or -1 when it isn't drawn on this row.
 func (m *Model) renderSegment(
 	vli VisualLineInfo,
-	contentBuilder *strings.Builder,
-	currentSliceRow int,
-	targetVisualRowInSlice int,
-	targetScreenColForCursor int,
-	lineNumWidth int,
+	tokenPositions []highlighter.TokenPosition,
 	selectionStyle lipgloss.Style,
-	searchHighlightStyle lipgloss.Style,
-	getBaseStyle func(col int) lipgloss.Style,
-) {
+	cursorCol int,
+) string {
 	segmentRunes := []rune(vli.Content)
 	styledSegment := strings.Builder{}
 	currentVisualCol := 0
@@ -1310,7 +1031,6 @@ func (m *Model) renderSegment(
 	clampedCursorRow := m.clampCursorRow(m.editor.GetBuffer().GetCursor().Position.Row, m.editor.GetBuffer().LineCount())
 	isCurrentLine := vli.LogicalRow == clampedCursorRow
 
-	// Pre-calculate current line background once per segment for performance
 	var currentLineBackground color.Color
 	if isCurrentLine {
 		currentLineBackground = m.theme.CurrentLineStyle.GetBackground()
@@ -1322,127 +1042,73 @@ func (m *Model) renderSegment(
 
 		isSearchResult := m.isPositionInSearchResult(currentBufferPos, currentLogicalCharCol)
 
-		// Get base style from provider function
-		baseCharStyle := getBaseStyle(currentLogicalCharCol)
+		baseCharStyle := lipgloss.NewStyle()
+		if token, ok := highlighter.FindTokenAtPosition(tokenPositions, currentLogicalCharCol); ok {
+			baseCharStyle = m.highlighter.GetStyleForToken(token.Type)
+		}
 
-		// Apply current line background if this is the cursor line
 		if isCurrentLine {
 			baseCharStyle = baseCharStyle.Background(currentLineBackground)
 		}
 
 		if isSearchResult {
-			baseCharStyle = searchHighlightStyle
+			baseCharStyle = m.theme.SearchHighlightStyle
 		}
 
 		// Check for highlighted words (this takes precedence over syntax highlighting)
 		var charsToAdvance int
 		bestMatch := m.findHighlightedWordMatch(segmentRunes, charIdx)
-		bestMatchLen := bestMatch.length
-		bestMatchStyle := bestMatch.style
 
-		if bestMatchLen > 0 {
-			// Render highlighted word
-			for k := range bestMatchLen {
+		if bestMatch.length > 0 {
+			for k := range bestMatch.length {
 				idxInSegment := charIdx + k
 				chRuneToStyle := segmentRunes[idxInSegment]
 				logicalColForStyledChar := vli.LogicalStartCol + idxInSegment
 				posForStyledChar := core.Position{Row: vli.LogicalRow, Col: logicalColForStyledChar}
 
-				charSpecificRenderStyle := bestMatchStyle
+				charSpecificRenderStyle := bestMatch.style
 
-				// Apply current line background to highlighted words
 				if isCurrentLine {
 					charSpecificRenderStyle = charSpecificRenderStyle.Background(currentLineBackground)
 				}
 
-				// Apply selection style if needed
 				selectionStatus := m.editor.GetSelectionStatus(posForStyledChar)
 				if selectionStatus != core.SelectionNone {
-					charSpecificRenderStyle = charSpecificRenderStyle.Background(selectionStyle.GetBackground())
+					charSpecificRenderStyle = selectionStyle.Inherit(charSpecificRenderStyle)
 				}
-
-				currentScreenColForChar := lineNumWidth + currentVisualCol // <-- MUST USE currentVisualCol
-				isCursorOnThisChar := (currentSliceRow == targetVisualRowInSlice && currentScreenColForChar == targetScreenColForCursor)
 
 				charWidth := getRuneVisualWidth(chRuneToStyle)
 				if chRuneToStyle == '\t' {
 					charWidth = tabWidth - currentVisualCol%tabWidth
 				}
-				m.writeGrapheme(&styledSegment, string(chRuneToStyle), charWidth, charSpecificRenderStyle,
-					isCursorOnThisChar && m.isFocused && m.cursorVisible)
-				currentVisualCol += charWidth // <-- MUST INCREMENT BY WIDTH
+
+				m.writeGrapheme(&styledSegment,
+					string(chRuneToStyle), charWidth,
+					charSpecificRenderStyle,
+					currentVisualCol == cursorCol,
+				)
+
+				currentVisualCol += charWidth
 			}
-			charsToAdvance = bestMatchLen
+			charsToAdvance = bestMatch.length
 		} else {
-			// Get the next grapheme cluster using centralised helper
 			graphemeStr, graphemeWidth, runesConsumed := nextGrapheme(segmentRunes, charIdx, currentVisualCol)
 			charsToAdvance = runesConsumed
 
-			// Apply selection style on top of syntax highlighting
+			// A search match keeps its own style inside a selection
 			selectionStatus := m.editor.GetSelectionStatus(currentBufferPos)
-			if selectionStatus != core.SelectionNone {
-				if isSearchResult {
-					baseCharStyle = baseCharStyle.Background(searchHighlightStyle.GetBackground())
-				} else {
-					baseCharStyle = baseCharStyle.Background(selectionStyle.GetBackground())
-				}
+			if selectionStatus != core.SelectionNone && !isSearchResult {
+				baseCharStyle = selectionStyle.Inherit(baseCharStyle)
 			}
 
-			currentScreenColForChar := lineNumWidth + currentVisualCol
-			isCursorOnChar := (currentSliceRow == targetVisualRowInSlice && currentScreenColForChar == targetScreenColForCursor)
-
-			m.writeGrapheme(&styledSegment, graphemeStr, graphemeWidth, baseCharStyle,
-				isCursorOnChar && m.isFocused && m.cursorVisible)
+			m.writeGrapheme(&styledSegment, graphemeStr, graphemeWidth, baseCharStyle, currentVisualCol == cursorCol)
 			currentVisualCol += graphemeWidth
 		}
 
 		charIdx += charsToAdvance
 	}
 
-	contentBuilder.WriteString(styledSegment.String())
-}
-
-// renderSegmentWithSyntax renders a segment with syntax highlighting
-func (m *Model) renderSegmentWithSyntax(
-	vli VisualLineInfo,
-	tokenPositions []highlighter.TokenPosition,
-	contentBuilder *strings.Builder,
-	currentSliceRow int,
-	targetVisualRowInSlice int,
-	targetScreenColForCursor int,
-	lineNumWidth int,
-	selectionStyle lipgloss.Style,
-	searchHighlightStyle lipgloss.Style,
-) {
-	getBaseStyle := func(col int) lipgloss.Style {
-		token, hasToken := highlighter.FindTokenAtPosition(tokenPositions, col)
-		if hasToken && m.highlighter != nil {
-			return m.highlighter.GetStyleForToken(token.Type)
-		}
-		return lipgloss.NewStyle()
-	}
-
-	m.renderSegment(vli, contentBuilder, currentSliceRow, targetVisualRowInSlice,
-		targetScreenColForCursor, lineNumWidth, selectionStyle, searchHighlightStyle, getBaseStyle)
-}
-
-// renderSegmentPlain renders a segment without syntax highlighting (fallback)
-func (m *Model) renderSegmentPlain(
-	vli VisualLineInfo,
-	contentBuilder *strings.Builder,
-	currentSliceRow int,
-	targetVisualRowInSlice int,
-	targetScreenColForCursor int,
-	lineNumWidth int,
-	selectionStyle lipgloss.Style,
-	searchHighlightStyle lipgloss.Style,
-) {
-	getBaseStyle := func(col int) lipgloss.Style {
-		return lipgloss.NewStyle()
-	}
-
-	m.renderSegment(vli, contentBuilder, currentSliceRow, targetVisualRowInSlice,
-		targetScreenColForCursor, lineNumWidth, selectionStyle, searchHighlightStyle, getBaseStyle)
+	return styledSegment.String()
 }
 
 // bufferLines returns the buffer's lines as strings. GetLines copies every
