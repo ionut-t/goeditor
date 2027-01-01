@@ -45,27 +45,6 @@ func getVisualWidthAt(s string, startCol int) int {
 	return width
 }
 
-// getRuneVisualWidth calculates the visual width of a single rune.
-// Variation selectors and other combining marks should return 0 width.
-func getRuneVisualWidth(r rune) int {
-	// Variation selectors (FE00-FE0F, E0100-E01EF) should have 0 width
-	if r >= 0xFE00 && r <= 0xFE0F {
-		return 0
-	}
-	if r >= 0xE0100 && r <= 0xE01EF {
-		return 0
-	}
-	// Zero-width joiner
-	if r == 0x200D {
-		return 0
-	}
-	// Combining marks (0300-036F)
-	if r >= 0x0300 && r <= 0x036F {
-		return 0
-	}
-	return uniseg.StringWidth(string(r))
-}
-
 // graphemeWindow is how many runes nextGrapheme hands to uniseg at first. It
 // doubles whenever a grapheme fills the whole window, which only long
 // combining or ZWJ sequences do.
@@ -1036,76 +1015,47 @@ func (m *Model) renderSegment(
 		currentLineBackground = m.theme.CurrentLineStyle.GetBackground()
 	}
 
+	// The highlighted word being drawn, and the index just after it.
+	var word highlightedWordMatch
+	wordEnd := 0
+
 	for charIdx < segmentLen {
 		currentLogicalCharCol := vli.LogicalStartCol + charIdx
 		currentBufferPos := core.Position{Row: vli.LogicalRow, Col: currentLogicalCharCol}
 
+		if charIdx >= wordEnd {
+			word = m.findHighlightedWordMatch(segmentRunes, charIdx)
+			wordEnd = charIdx + word.length
+		}
+
 		isSearchResult := m.isPositionInSearchResult(currentBufferPos, currentLogicalCharCol)
 
-		baseCharStyle := lipgloss.NewStyle()
-		if token, ok := highlighter.FindTokenAtPosition(tokenPositions, currentLogicalCharCol); ok {
-			baseCharStyle = m.highlighter.GetStyleForToken(token.Type)
-		}
-
-		if isCurrentLine {
-			baseCharStyle = baseCharStyle.Background(currentLineBackground)
-		}
-
+		// A search match keeps its own style, inside a selection and on the
+		// current line, and a highlighted word wins over syntax.
+		style := lipgloss.NewStyle()
 		if isSearchResult {
-			baseCharStyle = m.theme.SearchHighlightStyle
-		}
-
-		// Check for highlighted words (this takes precedence over syntax highlighting)
-		var charsToAdvance int
-		bestMatch := m.findHighlightedWordMatch(segmentRunes, charIdx)
-
-		if bestMatch.length > 0 {
-			for k := range bestMatch.length {
-				idxInSegment := charIdx + k
-				chRuneToStyle := segmentRunes[idxInSegment]
-				logicalColForStyledChar := vli.LogicalStartCol + idxInSegment
-				posForStyledChar := core.Position{Row: vli.LogicalRow, Col: logicalColForStyledChar}
-
-				charSpecificRenderStyle := bestMatch.style
-
-				if isCurrentLine {
-					charSpecificRenderStyle = charSpecificRenderStyle.Background(currentLineBackground)
-				}
-
-				selectionStatus := m.editor.GetSelectionStatus(posForStyledChar)
-				if selectionStatus != core.SelectionNone {
-					charSpecificRenderStyle = selectionStyle.Inherit(charSpecificRenderStyle)
-				}
-
-				charWidth := getRuneVisualWidth(chRuneToStyle)
-				if chRuneToStyle == '\t' {
-					charWidth = tabWidth - currentVisualCol%tabWidth
-				}
-
-				m.writeGrapheme(&styledSegment,
-					string(chRuneToStyle), charWidth,
-					charSpecificRenderStyle,
-					currentVisualCol == cursorCol,
-				)
-
-				currentVisualCol += charWidth
-			}
-			charsToAdvance = bestMatch.length
+			style = m.theme.SearchHighlightStyle
 		} else {
-			graphemeStr, graphemeWidth, runesConsumed := nextGrapheme(segmentRunes, charIdx, currentVisualCol)
-			charsToAdvance = runesConsumed
-
-			// A search match keeps its own style inside a selection
-			selectionStatus := m.editor.GetSelectionStatus(currentBufferPos)
-			if selectionStatus != core.SelectionNone && !isSearchResult {
-				baseCharStyle = selectionStyle.Inherit(baseCharStyle)
+			if word.length > 0 {
+				style = word.style
+			} else if token, ok := highlighter.FindTokenAtPosition(tokenPositions, currentLogicalCharCol); ok {
+				style = m.highlighter.GetStyleForToken(token.Type)
 			}
 
-			m.writeGrapheme(&styledSegment, graphemeStr, graphemeWidth, baseCharStyle, currentVisualCol == cursorCol)
-			currentVisualCol += graphemeWidth
+			if isCurrentLine {
+				style = style.Background(currentLineBackground)
+			}
+
+			if m.editor.GetSelectionStatus(currentBufferPos) != core.SelectionNone {
+				style = selectionStyle.Inherit(style)
+			}
 		}
 
-		charIdx += charsToAdvance
+		graphemeStr, graphemeWidth, runesConsumed := nextGrapheme(segmentRunes, charIdx, currentVisualCol)
+		m.writeGrapheme(&styledSegment, graphemeStr, graphemeWidth, style, currentVisualCol == cursorCol)
+
+		currentVisualCol += graphemeWidth
+		charIdx += runesConsumed
 	}
 
 	return styledSegment.String()

@@ -1112,6 +1112,7 @@ func (m *Model) DisableSearchMode(disable bool) {
 // SetHighlightedWords allows setting highlighted words in the core.
 // These words will be styled with the provided lipgloss styles.
 // This is useful for highlighting specific keywords or phrases in the text.
+// They are drawn over syntax highlighting, and search matches over them.
 // The editor reads words once: to change them, call it again with the new
 // map, not by changing the map passed before.
 func (m *Model) SetHighlightedWords(words map[string]lipgloss.Style) {
