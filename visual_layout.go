@@ -91,17 +91,22 @@ func nextGrapheme(runes []rune, startIdx int, currentCol int) (graphemeStr strin
 
 // calculateCursorScreenCol calculates the cursor's screen column position.
 // Returns the screen column (including line number width) for the cursor within the given visual line segment.
+// A grapheme is drawn as one, so the cursor on any of its runes is at the column the grapheme starts at.
 func (m *Model) calculateCursorScreenCol(vli VisualLineInfo, lineNumWidth int) int {
-	visualColInSegmentRuneOffset := max(0, m.clampedCursorLogicalCol-vli.LogicalStartCol)
 	segmentRunes := []rune(vli.Content)
+	cursorIdx := min(max(0, m.clampedCursorLogicalCol-vli.LogicalStartCol), len(segmentRunes))
 
-	if visualColInSegmentRuneOffset > len(segmentRunes) {
-		visualColInSegmentRuneOffset = len(segmentRunes)
+	visualCol := 0
+	for idx := 0; idx < cursorIdx; {
+		_, width, runesConsumed := nextGrapheme(segmentRunes, idx, visualCol)
+		idx += runesConsumed
+		if idx > cursorIdx {
+			break
+		}
+		visualCol += width
 	}
 
-	substringToCursor := string(segmentRunes[0:visualColInSegmentRuneOffset])
-	visualColInSegmentWidth := getVisualWidth(substringToCursor)
-	return lineNumWidth + visualColInSegmentWidth
+	return lineNumWidth + visualCol
 }
 
 // cursorScreenCol returns the screen column (including line number width) the

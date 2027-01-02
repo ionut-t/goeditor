@@ -582,6 +582,53 @@ func TestGetVisualWidth(t *testing.T) {
 	assert.Equal(t, 4, getVisualWidthAt("\t", 4))
 }
 
+// TestCursorInsideGrapheme checks that the cursor on any rune of a character
+// made of several, which is drawn as one, is drawn on that character and not
+// on what follows it.
+func TestCursorInsideGrapheme(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		content string
+		width   int
+		from    int // columns of the character's first rune and of the one after it
+		to      int
+		insert  bool
+		wantRow int
+		wantCol int
+		want    string
+	}{
+		{name: "zwj sequence", content: "👩\u200d💻 x", from: 0, to: 3, want: "👩\u200d💻"},
+		{name: "second flag", content: "🇷🇴🇬🇧 x", from: 2, to: 4, wantCol: 2, want: "🇬🇧"},
+		{name: "after a tab", content: "a\t👩\u200d💻 x", from: 2, to: 5, wantCol: 4, want: "👩\u200d💻"},
+		{name: "end of a full row", content: "abcd👍🏽", width: 6, from: 4, to: 6, wantCol: 4, want: "👍🏽"},
+		{name: "wrapped row", content: "abcdef👩\u200d💻 x", width: 6, from: 6, to: 9, wantRow: 1, want: "👩\u200d💻"},
+		{name: "insert mode after it", content: "👩\u200d💻 x", from: 3, to: 4, insert: true, wantCol: 2, want: " "},
+		{name: "insert mode at end of line", content: "👩\u200d💻", from: 3, to: 4, insert: true, wantCol: 2, want: " "},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			for col := tt.from; col < tt.to; col++ {
+				width := tt.width
+				if width == 0 {
+					width = 20
+				}
+				m, _ := newCursorTestModel(width, 6, false, false)
+				m.SetContent(tt.content)
+				if tt.insert {
+					m = typeRune('i')(m)
+				}
+				require.NoError(t, m.SetCursorPosition(0, col))
+				require.Equal(t, col, m.editor.GetBuffer().GetCursor().Position.Col)
+
+				row, screenCol, rows := drawnCursor(t, m)
+				assert.Equal(t, tt.wantRow, row, "row with the cursor on column %d", col)
+				assert.Equal(t, tt.wantCol, screenCol, "screen column with the cursor on column %d", col)
+				assert.Contains(t, rows[tt.wantRow], m.getCursorStyles().Render(tt.want))
+				assert.Equal(t, width, ansi.StringWidth(rows[tt.wantRow]), "row width with the cursor on column %d", col)
+			}
+		})
+	}
+}
+
 func TestCalculateLineNumberWidth(t *testing.T) {
 	m := New(80, 20)
 	m.SetContent("a\nb\nc\n")
