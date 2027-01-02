@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.27.1](https://github.com/ionut-t/goeditor/compare/v0.27.0...v0.27.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **layout:** handle cursor positioning inside multi-rune graphemes ([#193](https://github.com/ionut-t/goeditor/issues/193)) ([d22f96d](https://github.com/ionut-t/goeditor/commit/d22f96dbb95dea70b80557fcc5d4403c227730df))
+* **render:** layer selection style over text styles ([#190](https://github.com/ionut-t/goeditor/issues/190)) ([bb6755b](https://github.com/ionut-t/goeditor/commit/bb6755be6d47f0c43324da43586ad32ab2b28df2))
+* **render:** show search over highlighted words ([#192](https://github.com/ionut-t/goeditor/issues/192)) ([9c94698](https://github.com/ionut-t/goeditor/commit/9c9469827d444c70ad4df32b4b49fbab8d023159))
+
 ## [0.27.0](https://github.com/ionut-t/goeditor/compare/v0.26.1...v0.27.0) (2026-12-29)
 
 
